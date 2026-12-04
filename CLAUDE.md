@@ -39,7 +39,14 @@ The owner is both developer and end user and **does not code**. Explain things i
   published) sends its real text (`session.unmasked`: the "masked" texts are the real ones; callers pass
   `unmaskedProject: true` instead of `masked: true`). It is per project, asked when switched on, off for
   every new project, and shown on every screen (side bar badge, Enmascarar, Revisar, the plan, the
-  report). `tests/unmasked.e2e.mjs` covers it. No other way out for unmasked text.
+  report). `tests/unmasked.e2e.mjs` covers it. The third exception, also the owner's (2026-12-04): in
+  **Pretraducir**, the translator's own Legacy (translation memory) and references (style models among them)
+  travel as they are, so that the AI imitates them; the document being translated and the revisions stay
+  masked. Only through `callAIPretrad` / `submitDeferredPretrad` in the gateway, with the prompt in parts:
+  kinds `legacy`, `refs`, `style` (`OPEN_KINDS`) go as they are, every other part is masked text. A
+  Pretraducir document "Sin enmascarar" is the second exception (asked when switched off, masked by default).
+  Its names translation goes through `callAINames` (institutional categories only). `tests/pretrad.e2e.mjs`
+  covers it. No other way out for unmasked text.
   The names table also carries names of the original that their paragraph's translation does not show
   (a name translated wrong is not recognised, so it is "Sin pareja"): paired with a Spanish name of that
   paragraph that has no counterpart in the original, or with "—" and the AI gives the official name;
@@ -65,6 +72,20 @@ See `docs/ARQUITECTURA.md` (contracts between modules) and `docs/PROPUESTA.md` (
 - `app/js/sync/`: sync file (`umbra-sync.json`, `meta.kind = 'umbra-sync'`), copied from COMeT.
 
 ## Recurring lessons
+- **Pretraducir** (2026-12-04, the owner's app "Pretraducciones con tu estilo" integrated): `app/pretrad.html`
+  shown by `main.js` in a frame (`#view-pretrad`, mounted the first time, kept alive), styles in
+  `css/pretrad.css` (light only: UMBRA's dark mode inverts the whole window), code in `js/pretrad/`:
+  `app.js` (ported from the artifact's index.html; edit it here from now on; its comments are mostly Spanish,
+  as in the original), `ai.js` (every call through the gateway; modules `pretrad`, `pretradLearn`, `pretradNames` of
+  `modules.js`, each with its model in Ajustes > Modulos), `db.js` (its documents, references, rules and Legacy
+  in the IndexedDB store `misc` under keys `pretrad/...` (a new store would need a database upgrade that an
+  older UMBRA tab blocks), never in the sync file; its own copy in Pretraducir > Datos), `masker.js`
+  (its masker on `redact/detect.js`). The frame asks the page by `postMessage` (same origin only) for what
+  needs UMBRA's screens: usage for the meter, "Lo enviado a la IA", help ("?" = `hb('topic')`, counted by
+  `help.e2e`), the model menu, Ajustes, "Revisar en UMBRA" (a bitext opened as a review project). Its safety
+  net is its own check before sending (`fugasEnvio`: it stops and asks), so the frame sets no gateway net.
+  UMBRA carries no manual (the owner's manual is private): the translator loads it once (.md, DeepL
+  Assistant's copy or package, or a copy of the app).
 - All offsets (`start`, `end`) are measured on `para.text` of the document model.
 - Tags carry NO article any more (removed at the owner's request: it confused more than it helped):
   the same tag on both sides. `TAG_RE` still reads `{la ORGANO2}` in old texts and external answers.

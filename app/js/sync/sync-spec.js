@@ -63,7 +63,8 @@ export const DOES_NOT_TRAVEL = [
   'Los documentos y los proyectos (confidenciales y pesados)',
   'El mapa de claves del enmascaramiento',
   'Las claves de API en claro (nunca)',
-  'El nombre de este equipo y el propio estado de la sincronizaci\u00f3n'
+  'El nombre de este equipo y el propio estado de la sincronizaci\u00f3n',
+  'Lo de Pretraducir (documentos, referencias, normas, Legacy): tiene su propia copia en Pretraducir \u203a Datos'
 ];
 
 /** The spec entry of a storage key, or null when the key does not travel. */

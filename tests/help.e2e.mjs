@@ -40,6 +40,8 @@ for (const f of jsFiles(path.join(ROOT, 'app', 'js'))) {
   const src = fs.readFileSync(f, 'utf-8');
   for (const m of src.matchAll(/help(?:Btn|Item)\('([a-z0-9-]+)'\s*[,)]/g)) used.add(m[1]);
   for (const m of src.matchAll(/showHelp\(\s*'([a-z0-9-]+)'/g)) used.add(m[1]);
+  // Pretraducir (js/pretrad/app.js) draws its "?" as HTML: hb('topic'); UMBRA shows the help over its frame.
+  for (const m of src.matchAll(/\bhb\('([a-z0-9-]+)'\)/g)) used.add(m[1]);
 }
 
 async function main() {

@@ -17,7 +17,8 @@
 
 // ------------------------------------------------------------------ helpers
 
-const L = 'A-Za-z\u00c0-\u024f';
+// The letters of a word (Pretraducir's masker uses the same class).
+export const L = 'A-Za-z\u00c0-\u024f';
 const UPPER = 'A-Z\u00c0-\u00de';
 
 function _norm(s) {
@@ -33,7 +34,8 @@ function _fold(s) {
 
 /**
  * entries: [{ id, cat, art, artByForm, en:[], fr:[], es:[] }] (gazetteer + user dictionary + project
- * terms). keyOf(entry) gives the entity key ('g:<id>' by default).
+ * terms). keyOf(entry) gives the entity key ('g:<id>' by default). An entry with nocase: true (a term the
+ * translator marked in DeepL Assistant, for Pretraducir) matches in any letter case and is never taken for an acronym.
  * Returns { byLang: { en: Map(firstToken -> [form]), fr, es } } where form = { text, entry, art }.
  */
 export function compileGazetteer(entries, keyOf) {
@@ -50,7 +52,7 @@ export function compileGazetteer(entries, keyOf) {
         const k = first.toLowerCase();
         if (!byLang[lang].has(k)) byLang[lang].set(k, []);
         const art = (lang === 'es') ? ((e.artByForm && e.artByForm[raw]) || e.art || '') : '';
-        byLang[lang].get(k).push({ text, key, cat: e.cat, art, isAcr: /^[A-Z0-9\-]{2,10}$/.test(text) });
+        byLang[lang].get(k).push({ text, key, cat: e.cat, art, isAcr: !e.nocase && /^[A-Z0-9\-]{2,10}$/.test(text), nc: !!e.nocase });
       }
     }
   }
@@ -85,7 +87,7 @@ function _gazSpans(text, lang, gaz) {
       if (end > t.length) continue;
       let hit;
       if (c.isAcr) hit = t.startsWith(c.text, m.index);
-      else hit = t.startsWith(c.text, m.index) || ((allCaps || _looseCase(c.text)) && lower.startsWith(c.text.toLowerCase(), m.index)) ||
+      else hit = t.startsWith(c.text, m.index) || ((allCaps || c.nc || _looseCase(c.text)) && lower.startsWith(c.text.toLowerCase(), m.index)) ||
         _caseVariant(t.substr(m.index, c.text.length), c.text);
       if (!hit) continue;
       const after = t.charAt(end);

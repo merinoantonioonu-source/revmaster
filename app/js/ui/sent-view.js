@@ -14,10 +14,11 @@ import { el, toast, modal, fmtInt } from '../util/dom.js';
 import { state, emit } from '../state.js';
 import { sentLog, onLeak } from '../ai/leak-guard.js';
 import { moduleById } from '../review/module-list.js';
+import { pretradModuleById } from '../pretrad/modules.js';
 import { unitSrcMasked, unitTgtMasked } from '../review/session.js';
 import { TAG_RE } from '../redact/entities.js';
 
-const _label = (id) => (id === 'verifier' ? 'Verificador' : ((moduleById(id) || { label: id || 'IA' }).label));
+const _label = (id) => (id === 'verifier' ? 'Verificador' : ((moduleById(id) || pretradModuleById(id) || { label: id || 'IA' }).label));
 const _time = (at) => new Date(at).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 /** A text with its tags shown as the coloured labels of Enmascarar. */
@@ -111,11 +112,13 @@ export function sentDialog() {
       const d = el('details',
         el('summary',
           el('span.st', _time(e.at)),
-          el('b', e.names ? 'Nombres oficiales (tabla)' : _label(e.module)),
+          el('b', e.names ? (e.module === 'pretradNames' ? 'Pretraducir: nombres (tabla)' : 'Nombres oficiales (tabla)') : _label(e.module)),
           el('span.muted', e.modelId + (e.deferred ? ' \u00b7 lote diferido' : '')),
           el('span.grow'),
           (e.leaks || []).length ? el('span.pill.warn', 'Red de seguridad') : null,
           e.unmasked ? el('span.pill.gray', 'Sin enmascarar') : null,
+          // Pretraducir: the translator's Legacy and references went as they are (the third exception).
+          (e.open || []).length ? el('span.pill.gray', { title: 'Tu memoria de traducci\u00f3n y tus referencias van tal cual (excepci\u00f3n elegida por ti); el documento, enmascarado' }, 'Legacy y referencias sin enmascarar') : null,
           el('span.muted', fmtInt(words) + ' palabras')));
       d.addEventListener('toggle', () => {
         if (!d.open || d.dataset.filled) return;

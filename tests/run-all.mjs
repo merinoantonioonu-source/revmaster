@@ -26,7 +26,8 @@ const steps = [
   ['Comparar con la version final', 'node', [path.join(HERE, 'compare.e2e.mjs')]],
   ['Bitexto TXT', 'node', [path.join(HERE, 'bitext.e2e.mjs')]],
   ['Pistas de Redaccion', 'node', [path.join(HERE, 'hints.e2e.mjs')]],
-  ['Red de seguridad y lo enviado', 'node', [path.join(HERE, 'safety.e2e.mjs')]]
+  ['Red de seguridad y lo enviado', 'node', [path.join(HERE, 'safety.e2e.mjs')]],
+  ['Pretraducir', 'node', [path.join(HERE, 'pretrad.e2e.mjs')]]
 ];
 
 let failed = 0;

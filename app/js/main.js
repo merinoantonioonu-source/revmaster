@@ -2,7 +2,9 @@
  * main.js - Boot and shell of UMBRA: the side bar of steps (Archivos, Enmascarar, Revisar, Corregir,
  * Exportar) with the state of each, the view bar (title + tools of the screen), the Archivos screen
  * (drop zones, recent projects), projects dialog, sync chip, cost meter, dark mode, guide, F1 and
- * Ctrl+wheel zoom.
+ * Ctrl+wheel zoom. Above the five steps, Pretraducir: app/pretrad.html in a frame (mounted the first
+ * time it is opened, kept alive after), which asks this page by message for what needs UMBRA's own
+ * screens (initPretradBridge).
  */
 
 import { el, $, $$, toast, modal, pickFiles, confirmDialog, fmtInt, fmtMoney, promptDialog } from './util/dom.js';
@@ -15,14 +17,14 @@ import { mountCorrectView } from './ui/correct-view.js';
 import { mountExportView } from './ui/export-view.js';
 import { mountSettingsView, showSettingsSection, preselectSettingsSection } from './ui/settings-view.js';
 import { showGuide } from './ui/guide.js';
-import { helpBtn, helpItem, showHelp } from './ui/help.js';
+import { helpBtn, helpItem, showHelp, closeHelp } from './ui/help.js';
 import { icon } from './ui/icons.js';
 import { openMenu } from './ui/menu.js';
 import { docTypeRow } from './ui/doc-type.js';
 import { initLeakNotice } from './ui/sent-view.js';
 
-const VIEWS = ['files', 'mask', 'review', 'correct', 'export', 'settings'];
-const TITLES = { files: 'Documentos', mask: 'Enmascarar', review: 'Revisar', correct: 'Corregir', export: 'Exportar', settings: 'Ajustes' };
+const VIEWS = ['files', 'mask', 'review', 'correct', 'export', 'settings', 'pretrad'];
+const TITLES = { files: 'Documentos', mask: 'Enmascarar', review: 'Revisar', correct: 'Corregir', export: 'Exportar', settings: 'Ajustes', pretrad: 'Pretraducir' };
 const NEEDS_PROJECT = ['mask', 'review', 'correct', 'export'];
 const WORK_VIEWS = ['mask', 'correct'];     // the side bar folds there to leave room for the sheets
 let pending = { src: null, tgt: null };
@@ -42,9 +44,12 @@ function setView(v) {
   if (!VIEWS.includes(v)) v = 'files';
   if (!state.project && NEEDS_PROJECT.includes(v)) v = 'files';
   state.view = v;
+  if (v === 'pretrad') mountPretrad();
   for (const id of VIEWS) $('#view-' + id).classList.toggle('on', id === v);
+  // Pretraducir has its own header (title, tabs): the view bar is not shown there.
+  $('#app').classList.toggle('pretrad-on', v === 'pretrad');
   $('#vtitle').textContent = TITLES[v] || '';
-  if (v === 'files' || v === 'settings') $('#tools').replaceChildren();
+  if (v === 'files' || v === 'settings' || v === 'pretrad') $('#tools').replaceChildren();
   emit('view', v);
   renderSteps();
   applySide();
@@ -100,7 +105,7 @@ function renderSteps() {
     const tx = b.querySelector('.tx');
     if (tx) b.title = tx.textContent.replace(/\s+/g, ' ').trim();
     const n = b.querySelector('.n');
-    if (n) {
+    if (n && v !== 'pretrad') {
       const num = String(['files', 'mask', 'review', 'correct', 'export'].indexOf(v) + 1);
       if (done[v] && v !== state.view) n.replaceChildren(icon('check', 14)); else n.textContent = num;
     }
@@ -494,7 +499,7 @@ async function initZoom() {
 
 // ------------------------------------------------------------------ F1: help of the current screen
 
-const F1_TOPIC = { files: 'files', mask: 'mask-tools', review: 'modules', correct: 'review-tools', export: 'review-export' };
+const F1_TOPIC = { files: 'files', mask: 'mask-tools', review: 'modules', correct: 'review-tools', export: 'review-export', pretrad: 'pretrad' };
 
 function initF1() {
   document.addEventListener('keydown', (e) => {
@@ -509,6 +514,56 @@ function initF1() {
       if (first) { first.click(); return; }
     }
     showHelp(F1_TOPIC[state.view] || 'files', null);
+  });
+}
+
+// ------------------------------------------------------------------ Pretraducir (app/pretrad.html in a frame)
+
+let pretradFrame = null;
+
+/** The frame of Pretraducir, the first time it is opened. It stays loaded (its batches keep running) on other screens. */
+function mountPretrad() {
+  if (pretradFrame) return;
+  pretradFrame = el('iframe#pretrad-frame', { src: 'pretrad.html', title: 'Pretraducir', allow: 'clipboard-read; clipboard-write' });
+  $('#view-pretrad').appendChild(pretradFrame);
+}
+
+/** A rectangle of the frame (its coordinates) as an anchor in this page, for the menus and the help. */
+function _frameAnchor(rect) {
+  if (!rect || !pretradFrame) return null;
+  const f = pretradFrame.getBoundingClientRect();
+  const r = { left: f.left + rect.left, top: f.top + rect.top, right: f.left + rect.right, bottom: f.top + rect.bottom };
+  r.width = r.right - r.left;
+  r.height = r.bottom - r.top;
+  return { getBoundingClientRect: () => r, contains: () => false };
+}
+
+/**
+ * What the frame asks (js/pretrad/app.js, aUmbra): count its calls in the meter, add them to "Lo enviado a
+ * la IA", show the help or the model menu over it, open Ajustes, open a document of it as a review project.
+ * Only from the frame itself, on this same address.
+ */
+function initPretradBridge() {
+  window.addEventListener('message', async (ev) => {
+    if (ev.origin !== location.origin || !pretradFrame || ev.source !== pretradFrame.contentWindow) return;
+    const d = ev.data;
+    if (!d || typeof d !== 'object' || d.umbra !== 'pretrad') return;
+    try {
+      if (d.usage) (await import('./ai/usage.js')).addSessionUsage(d.usage);
+      if (d.sent) (await import('./ai/leak-guard.js')).logSent(d.sent);
+      if ('help' in d) { if (d.help) showHelp(String(d.help), _frameAnchor(d.rect)); else closeHelp(); }
+      if (d.pickModel) {
+        const { openModelMenu } = await import('./ui/settings-providers.js');
+        await openModelMenu(_frameAnchor(d.rect), { moduleId: String(d.pickModel), role: d.role, title: d.title ? String(d.title) : '' });
+      }
+      if (d.go === 'settings') goSettings(d.sec ? String(d.sec) : 'providers');
+      if (d.open === 'bitext') {
+        await handleBitext(new File([String(d.text || '')], String(d.name || 'Pretraducir.txt'), { type: 'text/plain' }));
+      }
+    } catch (e) {
+      console.error('pretrad', e);
+      toast('Pretraducir: ' + ((e && e.message) || e), 'err', 6000);
+    }
   });
 }
 
@@ -529,6 +584,7 @@ async function boot() {
   $('#btn-help').addEventListener('click', showGuide);
   $('#btn-help').title = 'Gu\u00eda r\u00e1pida (F1: ayuda de la pantalla en la que est\u00e1)';
   initF1();
+  initPretradBridge();
   initLeakNotice();
   initDark();
   initZoom();
@@ -556,6 +612,8 @@ async function boot() {
   try { restored = await restoreLastProject(); } catch (e) { console.warn('restore', e); toast('No se pudo reabrir el \u00faltimo proyecto: ' + e.message, 'warn'); }
   updateDrops();
   setView(restored ? 'mask' : 'files');
+  // pretrad.html opened on its own comes here (index.html#pretrad).
+  if (location.hash === '#pretrad') { setView('pretrad'); history.replaceState(null, '', location.pathname + location.search); }
   if (!(await getValue('guide_seen', false))) { setValue('guide_seen', true); showGuide(); }
 }
 

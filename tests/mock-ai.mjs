@@ -10,7 +10,14 @@
  *        The answer is the `response` of the first rule whose `match` is a substring of the user
  *        prompt, else the default ('FIN 0'). A rule may also set finish_reason or status (an HTTP error).
  *   POST .../models/<model>:generateContent  -> a Gemini answer (to test that adapter through relayUrl)
- *   POST .../messages                         -> an Anthropic Messages answer (idem)
+ *   POST .../models/<model>:streamGenerateContent?alt=sse -> the same, as server-sent events
+ *   POST .../messages                         -> an Anthropic Messages answer (idem); with "stream": true, as events.
+ *        A rule with tool: { name, input } first answers with that tool call (stop_reason tool_use), and
+ *        with its response once the request carries the tool's result (Pretraducir's searches).
+ *        A rule with echoSegments: true answers Pretraducir's segments to translate ("<<<n>>> text" after
+ *        "Segmentos que debes traducir ahora") as "<<<n>>> [ES] text", tags and all.
+ *   With "stream": true, chat/completions answers as server-sent events too (the usage in a last chunk
+ *   when stream_options.include_usage is set). Prompts given as blocks ([{ type:'text', text }]) are read whole.
  *   POST /__script  { rules:[{ match, response, finish_reason?, status? }], default }  -> { ok:true }
  *   GET  /__log     -> [{ at, kind, path, model, system, prompt, auth, headers, body }] (every AI request)
  *   POST /__reset   -> clears the log and the script
@@ -45,6 +52,30 @@ function _readBody(req) {
 }
 
 function _tokens(s) { return Math.max(1, Math.ceil(String(s || '').length / 4)); }
+
+/** The text of a message content: a string, or blocks (text, and the results of tools). */
+function _textOf(c) {
+  if (typeof c === 'string') return c;
+  if (!Array.isArray(c)) return '';
+  return c.map(b => (b && b.type === 'text') ? String(b.text || '') : (b && b.type === 'tool_result') ? '[tool_result] ' + (typeof b.content === 'string' ? b.content : _textOf(b.content)) : '').join('');
+}
+
+/** Server-sent events: one "data:" line per object. */
+function _sse(res, events) {
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.end(events.map(e => 'data: ' + (typeof e === 'string' ? e : JSON.stringify(e)) + '\n\n').join(''));
+}
+/** Pretraducir's segments to translate, given back as their "translation" (tags kept as they are). */
+function _echoSegments(prompt) {
+  const k = prompt.lastIndexOf('Segmentos que debes traducir ahora');
+  const part = k >= 0 ? prompt.slice(k) : prompt;
+  const out = [];
+  for (const m of part.matchAll(/^<<<(\d+)>>> ?(.*)$/gm)) out.push('<<<' + m[1] + '>>> [ES] ' + m[2]);
+  return out.join('\n') + '\n=== NOTAS ===\n- Nota simulada.';
+}
+const _halves = (t) => { const k = Math.ceil(t.length / 2); return [t.slice(0, k), t.slice(k)].filter(Boolean); };
 
 
 // ---- embeddings: words of the same "concept" (EN/FR/ES) share a dimension, so a sentence and its
@@ -239,7 +270,7 @@ export function startMockAI(port) {
       _json(res, 200, { id: m[1], status: 'SUCCESS', total_requests: n, completed_requests: n, outputs });
       return;
     }
-    const gem = /\/models\/([^/:]+):generateContent$/.exec(url.pathname);
+    const gem = /\/models\/([^/:]+):(generateContent|streamGenerateContent)$/.exec(url.pathname);
     if (req.method === 'POST' && (gem || /\/messages\/?$/.test(url.pathname))) {
       const b = await _readBody(req);
       const H = req.headers;
@@ -253,14 +284,47 @@ export function startMockAI(port) {
       } else {
         model = b.model || '';
         system = typeof b.system === 'string' ? b.system : '';
-        prompt = (b.messages || []).filter(m => m.role === 'user').map(m => typeof m.content === 'string' ? m.content : '').join('\n');
+        prompt = (b.messages || []).filter(m => m.role === 'user').map(m => _textOf(m.content)).join('\n');
       }
-      state.log.push({ at: Date.now(), kind: gem ? 'gemini' : 'anthropic', path: url.pathname, model, system, prompt, auth: H.authorization || '', headers, body: b });
+      const streamed = gem ? gem[2] === 'streamGenerateContent' : b.stream === true;
+      state.log.push({ at: Date.now(), kind: gem ? 'gemini' : 'anthropic', path: url.pathname, model, system, prompt, auth: H.authorization || '', headers, body: b, stream: streamed });
       const rule = state.rules.find(r => r && typeof r.match === 'string' && prompt.indexOf(r.match) >= 0);
       if (rule && rule.status) { _json(res, rule.status, { error: { message: rule.error || 'Mock error ' + rule.status } }); return; }
-      const content = rule ? String(rule.response) : state.def;
+      const content = rule ? (rule.echoSegments ? _echoSegments(prompt) : String(rule.response)) : state.def;
       const pt = _tokens(system) + _tokens(prompt), ct = _tokens(content);
       const cut = rule && rule.finish_reason === 'length';
+      // Anthropic, a rule with a tool: first the call, then (with its result in the request) the answer.
+      const askTool = !gem && rule && rule.tool && prompt.indexOf('[tool_result]') < 0;
+      if (!gem && streamed) {
+        const ev = [{ type: 'message_start', message: { id: 'msg_mock', type: 'message', role: 'assistant', model, content: [],
+          usage: { input_tokens: pt, cache_read_input_tokens: 2, cache_creation_input_tokens: 0, output_tokens: 1 } } }];
+        if (askTool) {
+          const js = JSON.stringify(rule.tool.input || {});
+          ev.push({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'toolu_mock', name: rule.tool.name, input: {} } });
+          for (const h of _halves(js)) ev.push({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: h } });
+          ev.push({ type: 'content_block_stop', index: 0 });
+          ev.push({ type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 7 } });
+        } else {
+          ev.push({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+          for (const h of _halves(content)) ev.push({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: h } });
+          ev.push({ type: 'content_block_stop', index: 0 });
+          ev.push({ type: 'message_delta', delta: { stop_reason: cut ? 'max_tokens' : 'end_turn' }, usage: { output_tokens: ct } });
+        }
+        ev.push({ type: 'message_stop' });
+        _sse(res, ev);
+        return;
+      }
+      if (!gem && askTool) {
+        _json(res, 200, { id: 'msg_mock', type: 'message', role: 'assistant', model, content: [{ type: 'tool_use', id: 'toolu_mock', name: rule.tool.name, input: rule.tool.input || {} }],
+          stop_reason: 'tool_use', usage: { input_tokens: pt, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 7 } });
+        return;
+      }
+      if (gem && streamed) {
+        const hs = _halves(content);
+        _sse(res, hs.map((h, i) => Object.assign({ candidates: [{ content: { role: 'model', parts: [{ text: h }] }, finishReason: i === hs.length - 1 ? (cut ? 'MAX_TOKENS' : 'STOP') : undefined }] },
+          i === hs.length - 1 ? { usageMetadata: { promptTokenCount: pt, candidatesTokenCount: ct, thoughtsTokenCount: 3, totalTokenCount: pt + ct + 3 } } : {})));
+        return;
+      }
       if (gem) {
         _json(res, 200, { candidates: [{ content: { role: 'model', parts: [{ text: content }] }, finishReason: cut ? 'MAX_TOKENS' : 'STOP' }],
           usageMetadata: { promptTokenCount: pt, candidatesTokenCount: ct, thoughtsTokenCount: 3, totalTokenCount: pt + ct + 3 } });
@@ -275,13 +339,24 @@ export function startMockAI(port) {
       const msgs = Array.isArray(b.messages) ? b.messages : [];
       const system = msgs.filter(m => m && m.role === 'system').map(m => m.content).join('\n');
       const prompt = msgs.filter(m => m && m.role === 'user').map(m => m.content).join('\n');
-      state.log.push({ at: Date.now(), kind: 'openai', path: url.pathname + url.search, model: b.model || '', system, prompt,
+      state.log.push({ at: Date.now(), kind: 'openai', path: url.pathname + url.search, model: b.model || '', system, prompt, stream: b.stream === true,
         auth: req.headers.authorization || '', headers: { 'api-key': req.headers['api-key'] }, body: b });
       const rule = state.rules.find(r => r && typeof r.match === 'string' && prompt.indexOf(r.match) >= 0);
       if (rule && rule.status) { _json(res, rule.status, { error: { message: rule.error || 'Mock error ' + rule.status } }); return; }
-      const content = rule ? String(rule.response) : state.def;
+      const content = rule ? (rule.echoSegments ? _echoSegments(prompt) : String(rule.response)) : state.def;
       const pt = _tokens(system) + _tokens(prompt);
       const ct = _tokens(content);
+      if (b.stream === true) {
+        const reason = (rule && rule.finish_reason) || 'stop';
+        const ev = _halves(content).map(h => ({ id: 'mock', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { content: h }, finish_reason: null }] }));
+        ev.push({ id: 'mock', object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: reason }] });
+        if (b.stream_options && b.stream_options.include_usage) {
+          ev.push({ id: 'mock', object: 'chat.completion.chunk', choices: [], usage: { prompt_tokens: pt, completion_tokens: ct, total_tokens: pt + ct, prompt_tokens_details: { cached_tokens: 0 } } });
+        }
+        ev.push('[DONE]');
+        _sse(res, ev);
+        return;
+      }
       _json(res, 200, {
         id: 'mock-' + state.log.length, object: 'chat.completion', created: Math.floor(Date.now() / 1000), model: b.model || 'mock',
         choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: (rule && rule.finish_reason) || 'stop' }],

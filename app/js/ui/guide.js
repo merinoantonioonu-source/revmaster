@@ -1,12 +1,16 @@
 /**
- * guide.js - The built-in guide ("Gu\u00eda" at the foot of the side bar): the five steps in plain words.
+ * guide.js - The built-in guide ("Gu\u00eda" at the foot of the side bar): Pretraducir and the five steps in plain words.
  */
 
 import { el, modal } from '../util/dom.js';
 
 export function showGuide() {
   const body = el('div',
-    el('p', el('b', 'UMBRA'), ' enmascara los datos sensibles de una traducci\u00f3n y la revisa con IA. Todo ocurre en este navegador: los documentos no se suben a ning\u00fan servidor y a la IA solo llega texto enmascarado (salvo en un proyecto marcado \u00abSin enmascarar\u00bb en Archivos, para textos ya publicados). La barra de la izquierda tiene los cinco pasos y dice en qu\u00e9 punto est\u00e1 cada uno.'),
+    el('p', el('b', 'UMBRA'), ' enmascara los datos sensibles de una traducci\u00f3n y la revisa con IA. Todo ocurre en este navegador: los documentos no se suben a ning\u00fan servidor y a la IA solo llega texto enmascarado (salvo en un proyecto marcado \u00abSin enmascarar\u00bb en Archivos, para textos ya publicados, y salvo su Legacy y sus referencias en Pretraducir). La barra de la izquierda tiene los cinco pasos y dice en qu\u00e9 punto est\u00e1 cada uno.'),
+    el('h4', 'Pretraducir (antes de los cinco pasos)'),
+    el('ul',
+      el('li', 'Una traducci\u00f3n inicial con su estilo: la IA traduce el documento por tandas con su manual, sus normas, su parte ya revisada, sus referencias y su Legacy, y aprende de cada revisi\u00f3n suya. El documento va enmascarado; su Legacy y sus referencias, tal cual (excepci\u00f3n elegida por usted).'),
+      el('li', 'Cargue una vez su manual y su Legacy: se guardan en este navegador. \u00abRevisar en UMBRA\u00bb abre el documento como proyecto de revisi\u00f3n.')),
     el('h4', '1 \u00b7 Archivos'),
     el('ul',
       el('li', 'Cargue el original (ingl\u00e9s o franc\u00e9s) y la traducci\u00f3n (espa\u00f1ol): DOCX, PPTX o XLSX exportados de eLUNa.'),

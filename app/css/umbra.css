@@ -261,6 +261,10 @@ mark.e { border-bottom: 2px dotted var(--c-num); }
 /* Views */
 .view { display: none; flex: 1; min-height: 0; min-width: 0; }
 .view.on { display: flex; }
+/* Pretraducir: its own page (pretrad.html) in a frame, with its own header; above the five steps in the side bar */
+.app.pretrad-on .vbar { display: none; }
+#pretrad-frame { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: #F6F7F9; }
+.steps-pre { padding-bottom: 12px; border-bottom: 1px solid var(--border-soft); }
 
 /* Settings */
 .settings { flex: 1; overflow: auto; padding: 16px 22px; display: flex; gap: 18px; align-items: flex-start; }

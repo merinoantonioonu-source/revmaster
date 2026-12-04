@@ -7,6 +7,7 @@ import { helpBtn, helpItem } from './help.js';
 import { el, clear, toast, confirmDialog } from '../util/dom.js';
 import { state, on, emit } from '../state.js';
 import { MODULES } from '../review/module-list.js';
+import { PRETRAD_MODULES } from '../pretrad/modules.js';
 import { loadModuleConfig, saveModuleConfig, THINKING_LABELS } from '../review/module-config.js';
 import { loadPrompts, savePrompt, defaultPrompt, promptOf, STRICTNESS, strictnessOf } from '../review/prompts.js';
 import { idbClear } from '../store/idb.js';
@@ -93,6 +94,18 @@ async function mountModules(host) {
       el('a', { href: '#', onclick: (e) => { e.preventDefault(); showSettingsSection('providers'); } }, 'Proveedores y modelos'), '.'),
     t)));
 
+  // 2) Pretraducir's own modules: a model each (the rest of its settings are on its screen, "Ajustes de IA").
+  const tp = el('table.grid.pretradtable', el('tr', el('th', 'M\u00f3dulo'), el('th', 'Modelo')));
+  for (const m of PRETRAD_MODULES) {
+    tp.appendChild(el('tr',
+      el('td', el('b', m.label), el('div.muted', { style: { fontSize: '11px' } }, m.desc)),
+      el('td', el('div.modsel', await moduleModelSelect(m.id, m.role, saved)))));
+  }
+  host.appendChild(el('div.card', el('h3', 'Pretraducir', helpBtn('pretrad-models')), el('div.body',
+    el('p.info', { style: { marginBottom: '8px' } }, 'El modelo de cada tarea de Pretraducir. Para ', el('b', 'Pretraducir'),
+      ', el m\u00e1s fuerte; con Claude, la IA puede adem\u00e1s buscar en tu Legacy y en tus referencias. El esfuerzo, el contexto y el env\u00edo diferido se eligen en Pretraducir \u203a Ajustes de IA.'),
+    tp)));
+
   // 3) Advanced: thinking, batch size, fusion, budget.
   const adv = el('table.grid', el('tr', el('th', 'M\u00f3dulo'), el('th', 'Razonamiento'), el('th', 'Palabras por lote'), el('th', 'Presupuesto (US$)')));
   for (const m of MODULES.filter(x => x.ai)) {
@@ -137,7 +150,10 @@ function mountPrivacy(host) {
     el('ul', { style: { marginLeft: '18px', lineHeight: '1.6' } },
       el('li', 'Los documentos se leen y se procesan en este navegador. GitHub Pages solo sirve el programa: no recibe nada.'),
       el('li', 'A una IA solo se env\u00eda texto ENMASCARADO. La puerta de salida (gateway) rechaza cualquier texto sin enmascarar, salvo hacia un proveedor marcado como local.'),
-      el('li', '\u00danica excepci\u00f3n, elegida por usted: el m\u00f3dulo Nombres oficiales env\u00eda la lista de nombres de organismos, \u00f3rganos, cargos, pa\u00edses y lugares (nunca personas, cifras, fechas, s\u00edmbolos ni el texto del documento). Se puede desactivar en Ajustes \u203a M\u00f3dulos.'),
+      el('li', 'Tres excepciones, elegidas por usted:', el('ul', { style: { marginLeft: '18px' } },
+        el('li', 'El m\u00f3dulo Nombres oficiales (y Traducir nombres de Pretraducir) env\u00eda solo la lista de nombres de organismos, \u00f3rganos, cargos, pa\u00edses y lugares (nunca personas, cifras, fechas, s\u00edmbolos ni el texto del documento). Se puede desactivar en Ajustes \u203a M\u00f3dulos.'),
+        el('li', 'Un proyecto o un documento de Pretraducir marcado \u00abSin enmascarar\u00bb (un texto ya publicado) env\u00eda su texto real. Se pregunta al activarlo y se ve en todas las pantallas.'),
+        el('li', 'En Pretraducir, su memoria de traducci\u00f3n (Legacy) y sus referencias van tal cual, para que la IA imite su estilo; el documento que traduce y sus revisiones, enmascarados.'))),
       el('li', 'Red de seguridad: antes de enviar un texto enmascarado, la puerta de salida busca en \u00e9l las palabras reales de lo enmascarado en el documento; si alguna se ha escapado, la cambia por su etiqueta y avisa. El texto exacto de cada llamada est\u00e1 en Revisar o Corregir \u203a M\u00e1s \u203a Lo enviado a la IA.'),
       el('li', 'Enmascarar reduce el riesgo, pero no lo elimina: el contexto puede delatar de qu\u00e9 se habla.'),
       el('li', 'Las claves de API se guardan en este navegador y no viajan en el archivo de sincronizaci\u00f3n, salvo cifradas si usted lo activa.'),
@@ -149,8 +165,8 @@ function mountPrivacy(host) {
       await idbClear('projects'); toast('Proyectos borrados.', 'ok'); location.reload();
     } }, 'Borrar todos los proyectos'),
     el('button.btn.danger', { onclick: async () => {
-      if (!(await confirmDialog('Borrar todo', 'Se borrar\u00e1n proyectos, ajustes, reglas, claves y registro de gasto de UMBRA en este navegador. Si tiene archivo de sincronizaci\u00f3n, podr\u00e1 traerlos de nuevo.', 'Borrar todo'))) return;
-      for (const s of ['projects', 'cache', 'handles', 'misc']) { try { await idbClear(s); } catch (_) {} }
+      if (!(await confirmDialog('Borrar todo', 'Se borrar\u00e1n proyectos, ajustes, reglas, claves y registro de gasto de UMBRA en este navegador, y todo lo de Pretraducir (documentos, referencias, normas, Legacy). Si tiene archivo de sincronizaci\u00f3n, podr\u00e1 traer los ajustes de nuevo; lo de Pretraducir, solo con una copia de Pretraducir \u203a Datos.', 'Borrar todo'))) return;
+      for (const s of ['projects', 'cache', 'handles', 'misc']) { try { await idbClear(s); } catch (_) {} }   // misc: also Pretraducir's
       const keys = await storage.keys();
       await storage.remove(keys);
       location.reload();
