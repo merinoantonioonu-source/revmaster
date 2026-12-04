@@ -31,7 +31,9 @@ funcional está en `docs/PROPUESTA.md`.
 
 ```
 app/index.html            Shell: barra lateral de pasos, barra de la vista (título y herramientas), vistas
+app/pretrad.html          Pretraducir (se muestra en un marco dentro de index.html, vista «pretrad»)
 app/css/umbra.css         Estilos (gris claro y añil #3949AB; hojas y marcas como Final Check)
+app/css/pretrad.css       Estilos de Pretraducir (los de la app original, con la paleta de UMBRA)
 app/libs/                 jszip.min.js, xlsx.mini.min.js (copiados de COMeT)
 app/data/                 gazetteer.json, conventions.json, rules-default.json
 app/js/main.js            Orquestador (estado del proyecto, vistas, eventos)
@@ -47,6 +49,7 @@ app/js/ai/                providers.js, registry.js, gateway.js, usage.js
 app/js/sync/              sync-fs.js, sync-autosave.js, sync-device.js, sync-spec.js
 app/js/export/            exports.js (enmascarado, tablas, informes, proyecto .umbra)
 app/js/ui/                vistas y paneles (help.js: ayuda contextual "?" y F1)
+app/js/pretrad/           Pretraducir: app.js (pantalla), ai.js, db.js, masker.js, modules.js
 tests/                    pruebas (Node + Playwright), fixtures y simulador de IA
 tools/                    asciify.py, servidor local de pruebas
 .github/workflows/pages.yml  publica app/ en GitHub Pages
@@ -66,10 +69,13 @@ const off = storage.onChanged((changes) => {}) // changes = { k: { oldValue, new
 await getValue('k', defaultValue); await setValue('k', value)
 ```
 
-`idb.js` (base `umbra-db`, almacenes `projects`, `cache`, `handles`, `misc`):
+`idb.js` (base `umbra-db`, almacenes `projects`, `cache`, `handles` y `misc`; en `misc`, con el prefijo
+`pretrad/`, las rutas de Pretraducir: `docs/<id>`, `docs/<id>/tandas/<id>`, `refs/<id>`, `reglas/<id>`,
+`config/<nombre>` y `__legacy__`. Un almacén nuevo exigiría otra versión de la base, que una pestaña con un
+UMBRA anterior bloquearía):
 
 ```js
-import { idbGet, idbPut, idbDel, idbAll, idbKeys } from './store/idb.js';
+import { idbGet, idbPut, idbDel, idbAll, idbKeys, idbEntries } from './store/idb.js';
 ```
 
 ## 2. Modelo de documento (`app/js/formats/`)
@@ -150,7 +156,10 @@ await writeCorrected(model, newTexts /* Map<paraId, string> */, {
 ```js
 // providers.js
 createClient(profile, modelId, apiKey) -> { name, model, complete(prompt, system, opts) }
-//   opts: { temperature, maxTokens, thinking:'minimal'|'low'|'high'|null, onUsage(u), signal }
+//   opts: { temperature, maxTokens, thinking:'minimal'|'low'|'medium'|'high'|null, onUsage(u), signal,
+//           onText({ text, delta })   la respuesta según llega (Anthropic, Gemini, compatibles con OpenAI),
+//           cachePrefix               el principio que se repite en la llamada siguiente (caché de Anthropic),
+//           tools:[{ name, description, inputSchema, execute(input) }]   búsquedas de la página (Anthropic) }
 //   u = { input, cached, output, thoughts }
 testConnection(profile, modelId, apiKey) -> { ok, message }   // detecta CORS ('No acepta llamadas desde la web')
 // registry.js (claves de almacenamiento: 'providers', 'module_models', 'key:<providerId>')
@@ -164,6 +173,10 @@ loadPrices(), savePrices(p), lookupPrices(keys), costOf(u, price), priceKey(prov
 // gateway.js
 callAI({ module, role, prompt, system, masked, project, file, words, thinking, maxTokens, signal })
   -> { text, usage, providerId, modelId }
+callAINames({ rows:[{ n, cat, src, tgt }], ... })       // la tabla de nombres (primera excepción)
+callAIPretrad({ module, role, parts:[{ kind, text }], unmaskedDoc, cacheParts, tools, onText, ... })
+submitDeferredPretrad({ module, role, requests:[{ key, parts, system, maxTokens, thinking }], unmaskedDoc })
+OPEN_KINDS = ['legacy', 'refs', 'style']               // las partes que van tal cual (tercera excepción)
 ```
 
 Perfil de proveedor: `{ id, name, adapter:'gemini'|'mistral'|'azure-openai'|'openai-compatible'|'anthropic',
@@ -551,3 +564,44 @@ prueba y vista de lo enviado), adaptadas a UMBRA.
 - La entidad que se mira (`.hot`, que pone `nav.js`) lleva un anillo rojo grueso con halo, la etiqueta
   algo mayor y tres latidos (`um-hot`); dentro de una oración marcada, las etiquetas conservan su color
   (`.tk::highlight`).
+
+## 18. Pretraducir (2026-12-04)
+
+La app «Pretraducciones con tu estilo» (un artefacto de claude.ai del mismo autor) integrada como una pantalla
+de UMBRA, encima de los cinco pasos.
+
+- **Página y marco.** `app/pretrad.html` (con `css/pretrad.css` y `js/pretrad/app.js`) se muestra en un
+  `iframe` dentro de `#view-pretrad`, que `main.js` monta la primera vez que se abre y mantiene vivo (las
+  tandas siguen en marcha en otras pantallas). Abierta sola, la página va a `index.html#pretrad`. La barra de
+  la vista no se ve en esa pantalla: Pretraducir tiene su propia cabecera y sus pestañas.
+- **Mensajes con la página** (`aUmbra` en `app.js`, `initPretradBridge` en `main.js`; solo del propio marco y
+  la misma dirección): `usage` (el contador de la barra lateral), `sent` («Lo enviado a la IA»), `help`
+  (la ayuda de UMBRA sobre el marco; `null` la cierra), `pickModel` (el menú de modelos de un módulo, con
+  `title`), `go: 'settings'` y `open: 'bitext'` («Revisar en UMBRA»: el original y la versión más reciente
+  de cada segmento, abiertos con `handleBitext` como un proyecto nuevo, enmascarado como todos).
+- **IA** (`js/pretrad/ai.js`): todo por la puerta de salida. Tres módulos propios (`modules.js`:
+  `pretrad` deep, `pretradLearn` y `pretradNames` triage), con su modelo en Ajustes › Módulos (tarjeta
+  Pretraducir) o desde la pantalla («Ajustes de IA»). Una pretraducción es `callAIPretrad` con el envío en
+  partes: el bloque fijo (instrucciones y manual), las partes del documento (enmascaradas) y las partes
+  `style`, `refs` y `legacy`, que van tal cual (tercera excepción). Al aprender de una referencia, la
+  referencia es la parte `refs`. Traducir nombres usa `callAINames` (solo ORG, ORGANO, CARGO, PAIS y LUGAR;
+  las personas, los nombres propios sin tipo y los términos no se envían). El envío diferido usa los lotes
+  de UMBRA (`submitDeferredPretrad`, `pollDeferred`, `fetchDeferred`, `cancelDeferred`).
+- **Red.** La de Pretraducir es su propia comprobación antes de enviar (`fugasEnvio`, sobre los segmentos,
+  el contexto, la parte revisada, lo aprendido y las listas de normas): si un nombre oculto sigue a la vista,
+  no envía nada y pregunta (enmascararlo, enviar de todos modos o cancelar). El marco no pone red en la
+  puerta (`setLeakGuard`), que en él queda vacía.
+- **Datos** (`js/pretrad/db.js`): la pequeña base de documentos para la que se escribió el código, sobre el
+  almacén `misc` de IndexedDB (claves `pretrad/...`). No viaja en el archivo de sincronización; su copia es la de Pretraducir ›
+  Datos (lee también las de la versión de claude.ai). «Borrar todos los datos de UMBRA» la borra.
+- **Manual y Legacy.** UMBRA es público y no lleva manual: el traductor carga el suyo una vez (.md propio, la
+  copia o el paquete de DeepL Assistant, o una copia de la app), igual que su Legacy (TXT original TAB
+  traducción). Los dos se guardan en el navegador.
+- **Enmascarado.** `js/pretrad/masker.js` es el de la app original sobre `redact/detect.js` (con la opción
+  `nocase` de las listas y los gentilicios de `gazetteer.json`). Cada documento nuevo empieza enmascarado;
+  desactivarlo (segunda excepción, por documento) se pregunta, y el resumen de la pantalla lo dice.
+- **Proveedores** (`ai/providers.js`): respuesta en directo (`onText`) para Anthropic, Gemini y los
+  compatibles con OpenAI (si un servidor contesta el JSON entero, se lee igual), caché del bloque fijo en una
+  serie de tandas (`cachePrefix`, Anthropic) y búsquedas de la IA en Legacy y en las referencias (`tools`,
+  Anthropic, hasta seis rondas).
+- **Pruebas:** `tests/pretrad.e2e.mjs` (con el simulador: eventos SSE, `tool_use` y `echoSegments`).

@@ -105,6 +105,16 @@ async function _bumpSession(entry) {
   return cost;
 }
 
+/**
+ * A call recorded by Pretraducir's frame (the same record, another page): it also counts in the meter of
+ * this page, whose header shows it. entry = { module, provider, model, input, cached, output, thoughts, words }.
+ */
+export function addSessionUsage(entry) {
+  const e = entry || {};
+  return _bumpSession({ module: String(e.module || OTHER_MODULE), provider: String(e.provider || ''), model: String(e.model || ''),
+    input: _n(e.input), cached: _n(e.cached), output: _n(e.output), thoughts: _n(e.thoughts), words: _n(e.words) });
+}
+
 // ------------------------------------------------------------------ the record
 
 // This page's writes, one after another (two calls answered together must both count).

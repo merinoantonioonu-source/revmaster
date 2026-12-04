@@ -62,6 +62,33 @@ const T = {
       'Nombres oficiales sigue enviando su lista de nombres, como siempre.',
       'Para volver a enmascarar, desm\u00e1rquelo en Archivos.'] ] },
 
+  // ------------------------------------------------------------------ Pretraducir (app/pretrad.html)
+  pretrad: { t: 'Pretraducir', b: [
+    'Una traducci\u00f3n inicial con su estilo, antes de revisar: la IA traduce el documento por tandas con su manual, sus normas, su parte ya revisada, sus referencias y las coincidencias de su Legacy.',
+    ['**Documento**: pegue el original (un segmento por l\u00ednea) y, si la tiene, su parte ya traducida; Pretraducir lo divide en tandas. Cada tanda tiene tres pasos: pretraducir, revisar (pegue o escriba su versi\u00f3n) y aprender.',
+      '**Aprender**: compara la pretraducci\u00f3n con su revisi\u00f3n y propone normas nuevas, que usted acepta o descarta en **Normas**. Las aceptadas se usan en las tandas siguientes.',
+      '**Referencias**, **Manual** y **Legacy**: lo que la IA consulta. Legacy y el manual se guardan en este navegador.',
+      '**Gasto**: lo que ha costado cada llamada (tambi\u00e9n en Ajustes \u203a Uso de IA). **Datos**: la copia de seguridad de Pretraducir, que no viaja en el archivo de sincronizaci\u00f3n.',
+      '**Revisar en UMBRA** abre el documento como un proyecto de revisi\u00f3n.'],
+    'El proveedor y el modelo de cada tarea se eligen en **Ajustes de IA** o en Ajustes \u203a M\u00f3dulos.'] },
+  'pretrad-privacy': { t: 'Qu\u00e9 recibe la IA al pretraducir', b: [
+    ['**El documento que traduce y sus revisiones, enmascarados**: los nombres van como etiquetas ({PAIS1}, {PER2}\u2026) y Pretraducir repone las formas espa\u00f1olas al recibir la traducci\u00f3n. Antes de enviar, comprueba que no se escapa ning\u00fan nombre: si se escapa, no env\u00eda nada y le pregunta.',
+      '**Su Legacy, sus referencias y sus modelos de estilo, tal cual** (excepci\u00f3n elegida por usted): para que la IA imite c\u00f3mo traduce. Las coincidencias de Legacy se buscan con el texto ya enmascarado, para que no delaten los nombres ocultos.',
+      '**Su manual y sus normas**: tal cual; lo aprendido de un documento, enmascarado.',
+      '**Traducir nombres**: solo la lista de nombres de organismos, \u00f3rganos, cargos, pa\u00edses y lugares, desordenada y con nombres de relleno; nunca personas ni el texto.',
+      '**Sin enmascarar**: un documento ya publicado puede ir con su texto real. Cada documento nuevo empieza enmascarado y se pregunta antes de desactivarlo.'],
+    'El texto exacto de cada env\u00edo est\u00e1 en \u00abVer lo que se envi\u00f3\u00bb de cada tanda y en Lo enviado a la IA.'] },
+  'pretrad-models': { t: 'Modelos de Pretraducir', b: [
+    ['**Pretraducir con**: el modelo que traduce las tandas; el m\u00e1s fuerte que tenga. Con Claude, en el contexto **Completo**, la IA puede buscar en su Legacy y en sus referencias.',
+      '**Aprender con**: el que compara su revisi\u00f3n con la pretraducci\u00f3n y redacta normas; tambi\u00e9n consolida normas y corrige avisos.',
+      '**Traducir nombres con**: el que propone la forma espa\u00f1ola de los nombres sin propuesta.',
+      'Sin modelo propio, cada tarea usa el general de Ajustes \u203a Proveedores y modelos. Los proveedores y las claves son los de UMBRA.',
+      '**Esfuerzo**: cu\u00e1nto razona el modelo (se cobra como salida). **Contexto econ\u00f3mico**: solo lo relevante para la tanda. **Env\u00edo diferido**: la mitad de precio, pero tarda (hasta 24 horas); Pretraducir lo recoge sola mientras est\u00e1 abierta.'] ] },
+  'pretrad-review': { t: 'Revisar en UMBRA', b: [
+    'Abre el documento en UMBRA como un proyecto de revisi\u00f3n: el original y, de cada segmento, su versi\u00f3n m\u00e1s reciente (la revisada o, si no, la pretraducci\u00f3n). No se env\u00eda nada a la IA.',
+    ['El proyecto nuevo empieza enmascarado, como todos: pase por Enmascarar y luego por Revisar.',
+      'Pretraducir sigue abierta en su pantalla, con sus tandas.'] ] },
+
   // ------------------------------------------------------------------ step 2: mask
   'mask-tools': { t: 'Paso 2 \u00b7 Enmascarar', b: [
     ['Si hay **cifras sin pareja** (una cifra que no est\u00e1 igual en las dos lenguas: posible error), un aviso rojo dice cu\u00e1ntas. Cu\u00e1ntas entidades hay y cu\u00e1ntas tienen problemas se ve en la lista de la izquierda y en el paso 2 de la barra.',
@@ -316,7 +343,7 @@ const T = {
   privacy: { t: 'Privacidad', b: [
     ['Los documentos se procesan en este navegador; la web solo sirve el programa.',
       'A una IA solo llega texto ENMASCARADO: la salida rechaza el texto sin enmascarar, salvo hacia un proveedor marcado como local.',
-      '\u00danica excepci\u00f3n: **Nombres oficiales** env\u00eda solo la lista de nombres de organismos, \u00f3rganos, cargos, pa\u00edses y lugares (nunca personas, cifras, fechas ni el texto). Se puede desactivar.',
+      'Tres excepciones, elegidas por usted: **Nombres oficiales** (y Traducir nombres de Pretraducir) env\u00eda solo la lista de nombres de organismos, \u00f3rganos, cargos, pa\u00edses y lugares (nunca personas, cifras, fechas ni el texto); un proyecto o un documento **Sin enmascarar** env\u00eda su texto real; y en **Pretraducir** su Legacy y sus referencias van tal cual (el documento, enmascarado).',
       'Red de seguridad: antes de que salga un texto enmascarado, UMBRA busca en \u00e9l las palabras reales de lo que ha enmascarado en el documento; si alguna se ha escapado, la sustituye por su etiqueta y avisa.',
       '**Lo enviado a la IA** (men\u00fa M\u00e1s de Revisar y Corregir) ense\u00f1a el texto exacto de cada llamada.',
       'Enmascarar reduce el riesgo, pero no lo elimina: el contexto puede delatar de qu\u00e9 se habla.'] ] },

@@ -1,6 +1,9 @@
 /**
  * idb.js - Minimal IndexedDB helper for the data that is too big or too private for localStorage:
- * projects (documents, entities, findings), the results cache, file handles (sync file) and misc.
+ * projects (documents, entities, findings), the results cache, file handles (sync file) and misc
+ * (Pretraducir keeps its documents, references, rules and Legacy there, under keys 'pretrad/...':
+ * a new store would need a new version of the database, which an older UMBRA open in another tab
+ * would block).
  */
 
 const DB_NAME = 'umbra-db';
@@ -17,7 +20,12 @@ function _open() {
       const db = req.result;
       for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      // A newer UMBRA (in another tab) may need to change the database: let it.
+      db.onversionchange = () => { try { db.close(); } catch (_) {} _dbPromise = null; };
+      resolve(db);
+    };
     req.onerror = () => { _dbPromise = null; reject(req.error); };
   });
   return _dbPromise;
@@ -58,6 +66,19 @@ export async function idbAll(store) {
   const out = {};
   for (const k of keys) out[k] = await idbGet(store, k);
   return out;
+}
+
+/** Every [key, value] of a store, read in one transaction (a cursor): faster than idbAll for many keys. */
+export function idbEntries(store) {
+  return _open().then(db => new Promise((resolve, reject) => {
+    const out = [];
+    const tx = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).openCursor();
+    req.onsuccess = () => { const c = req.result; if (c) { out.push([c.key, c.value]); c.continue(); } };
+    tx.oncomplete = () => resolve(out);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  }));
 }
 
 export function idbClear(store) {

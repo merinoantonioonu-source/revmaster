@@ -14,6 +14,7 @@
 import { helpBtn, helpItem } from './help.js';
 import { el, clear, toast, download, fmtInt, fmtMoney } from '../util/dom.js';
 import { moduleById } from '../review/module-list.js';
+import { pretradModuleById } from '../pretrad/modules.js';
 import * as reg from '../ai/registry.js';
 import {
   readUsageRows, loadPrices, savePrices, lookupPrices, costOf, priceKey, priceFor, loadUsageNotes, saveUsageNote,
@@ -70,7 +71,7 @@ function _moduleLabel(id) {
   // the module that covers it now, named once.
   const names = [];
   for (const part of String(id).split('+')) {
-    const m = moduleById(part);
+    const m = moduleById(part) || pretradModuleById(part);
     const n = m ? m.label : part;
     if (!names.includes(n)) names.push(n);
   }

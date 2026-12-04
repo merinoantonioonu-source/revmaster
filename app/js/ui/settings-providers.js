@@ -131,6 +131,7 @@ function _onDocKey(e) { if (e.key === 'Escape') _closeMenu(); }
 /**
  * The model dropdown of a module card: the same options as the settings table. Picking an option
  * saves it (setModuleModel; without moduleId, the general choice) and calls onPick(choice|null).
+ * opts.title: the heading of the menu for a module that is not a review module (Pretraducir's).
  */
 export async function openModelMenu(anchorEl, opts) {
   const o = opts || {};
@@ -146,7 +147,8 @@ export async function openModelMenu(anchorEl, opts) {
   };
   const menu = el('div.menu#umbra-model-menu');
   const mod = o.moduleId ? moduleById(o.moduleId) : null;
-  if (mod) menu.appendChild(el('div.mh', mod.short + (mod.roles.length > 1 ? ' \u00b7 ' + (ROLE_LABELS[role] || role) : '')));
+  const head = o.title || (mod ? mod.short + (mod.roles.length > 1 ? ' \u00b7 ' + (ROLE_LABELS[role] || role) : '') : '');
+  if (head) menu.appendChild(el('div.mh', head));
   menu.appendChild(el('div.mi' + (!current ? '.sel' : ''), { onclick: () => pick(null) }, o.moduleId ? 'General' : 'El primero con clave'));
   if (current && !_isOffered(status, current)) {
     menu.appendChild(el('div.mi.sel.disabled', _choiceLabel(status, current) + ' (sin clave: se usa el general)'));

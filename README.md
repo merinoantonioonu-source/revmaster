@@ -6,10 +6,20 @@ las Naciones Unidas (inglés o francés → español). Complementa a COMeT, pero
 **Dirección:** https://merinoantonioonu-source.github.io/revmaster/
 
 Se abre en Chrome o Edge y no hay que instalar nada. Los documentos se procesan en tu propio
-navegador: no se suben a GitHub ni a ningún servidor. A una IA solo llega texto enmascarado.
+navegador: no se suben a GitHub ni a ningún servidor. A una IA solo llega texto enmascarado (con tres
+excepciones elegidas por ti: la lista de nombres oficiales, un texto ya publicado marcado «Sin
+enmascarar» y, en Pretraducir, tu Legacy y tus referencias).
 
 ## Qué hace
 
+0. **Pretraducir** (encima de los cinco pasos). Una traducción inicial con tu estilo, antes de revisar:
+   la IA traduce el documento por tandas con tu manual, tus normas, tu parte ya revisada, tus referencias
+   y las coincidencias de tu Legacy, y aprende de cada revisión tuya (normas nuevas que aceptas o
+   descartas). El documento va enmascarado; tu Legacy y tus referencias, tal cual, para que la IA imite
+   tu manera de traducir. Tu manual y tu Legacy se cargan una vez y se guardan en este navegador (UMBRA
+   no publica ninguno). **Revisar en UMBRA** abre el documento como proyecto de revisión. Es la app
+   «Pretraducciones con tu estilo», integrada: usa los proveedores, las claves y el registro de gasto de
+   UMBRA, y su copia de seguridad (Pretraducir › Datos) lee las de la versión de claude.ai.
 1. **Enmascarar.** Detecta en documentos DOCX, PPTX o XLSX exportados de eLUNa:
    - cifras;
    - fechas;

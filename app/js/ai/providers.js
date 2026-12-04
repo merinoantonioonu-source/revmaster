@@ -1,7 +1,8 @@
 /**
  * providers.js - The AI provider adapters. Every adapter builds a client with the same face:
  *   createClient(profile, modelId, apiKey) -> { name, model, adapter, providerId, complete(prompt, system, opts) }
- *   complete(...) -> Promise<string>   (opts: { temperature, maxTokens, thinking, onUsage, signal })
+ *   complete(...) -> Promise<string>   (opts: { temperature, maxTokens, thinking, onUsage, signal,
+ *                                        onText, cachePrefix, tools })
  * and onUsage receives { input, cached, output, thoughts } as COMeT records it: `input` counts EVERY
  * token sent (`cached` of them served from the provider's cache), `output` the answer WITHOUT the
  * reasoning, `thoughts` the reasoning (billed as output).
@@ -23,6 +24,12 @@
  *   relay/proxy that replaces the base URL, for providers that refuse calls from web pages. Any
  *   adapter takes it (and profile.baseUrl overrides the default address of the built-in ones).
  * - Every call takes an AbortSignal (opts.signal).
+ * - For Pretraducir (2026-12-04), three optional settings the review modules do not use:
+ *   onText({ text, delta }) asks for the answer as it is written (streaming: Anthropic, Gemini and the
+ *   OpenAI style; Azure answers at once and does not call it); cachePrefix (Anthropic) marks the start of
+ *   the prompt that repeats from one call to the next for the provider's cache; tools (Anthropic) are the
+ *   page's own search functions [{ name, description, inputSchema, execute(input) }]: the model may call
+ *   them and the client answers with what they return, up to five rounds.
  * This is the ONLY module that may fetch a provider (ARQUITECTURA: rules).
  */
 
@@ -122,6 +129,61 @@ function _report(options, u) {
   try { options.onUsage(u); } catch (_) {}
 }
 
+/** Did the caller ask for the answer as it is written? */
+const _streams = (options) => typeof options.onText === 'function';
+
+/** A server that ignored the request to stream answers the whole JSON at once: it is read as such. */
+const _wholeJSON = (res) => {
+  const t = String((res.headers && res.headers.get && res.headers.get('content-type')) || '');
+  return /json/i.test(t) && !/event-stream/i.test(t);
+};
+
+function _say(options, text, delta) {
+  try { options.onText({ text, delta }); } catch (_) {}
+}
+
+/**
+ * Reads a server-sent events answer: onData(payload) for every event's "data:" lines (a JSON chunk, or
+ * "[DONE]"). An error thrown by onData stops the reading and goes up as it is.
+ */
+async function _readSSE(res, onData, name) {
+  if (!res.body || !res.body.getReader) {        // no stream to read: the whole body at once
+    for (const block of String(await res.text()).split(/\r?\n\r?\n/)) _sseBlock(block, onData);
+    return;
+  }
+  const rd = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  try {
+    for (;;) {
+      const { value, done } = await rd.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let m;
+      while ((m = /\r?\n\r?\n/.exec(buf))) {
+        const block = buf.slice(0, m.index);
+        buf = buf.slice(m.index + m[0].length);
+        _sseBlock(block, onData);
+      }
+    }
+    buf += dec.decode();
+    if (buf.trim()) _sseBlock(buf, onData);
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw _err('ABORTED', 'Llamada cancelada.');
+    if (e && e.code) throw e;
+    throw _err('NETWORK', 'Se ha cortado la conexi\u00f3n con ' + name + ' mientras respond\u00eda.');
+  }
+}
+
+function _sseBlock(block, onData) {
+  const data = String(block || '').split(/\r?\n/).filter(l => l.startsWith('data:')).map(l => l.slice(5).replace(/^ /, '')).join('\n');
+  if (data) onData(data);
+}
+
+function _jsonOr(s) {
+  try { return JSON.parse(s); } catch (_) { return null; }
+}
+
 // OpenAI-style usage: completion_tokens INCLUDES the reasoning (Gemini reports it apart), so it is
 // taken out and output + thoughts never counts the reasoning twice. (As COMeT.)
 function _openaiUsage(data) {
@@ -179,7 +241,7 @@ function _geminiThinking(model, level) {
 }
 // What to try when a model answers 400 to a level: 'minimal' falls back to 'low' (never straight to
 // the model's own default, which reasons the most), 'low' to no setting at all.
-const _THINKING_FALLBACK = { minimal: 'low', low: null, high: null };
+const _THINKING_FALLBACK = { minimal: 'low', low: null, medium: 'low', high: null };
 // The levels a model refused (model + '|' + level): not sent to it again (this page's life).
 const _REFUSED = new Set();
 
@@ -190,6 +252,7 @@ class GeminiClient {
     this.model = RETIRED_MODELS[id] || id;
     this.name = profile.name || 'Google Gemini';
     this.url = baseUrlOf(profile) + '/models/' + encodeURIComponent(this.model) + ':generateContent';
+    this.streamUrl = baseUrlOf(profile) + '/models/' + encodeURIComponent(this.model) + ':streamGenerateContent?alt=sse';
   }
 
   async complete(prompt, systemPrompt, options = {}) {
@@ -213,7 +276,8 @@ class GeminiClient {
     const thinking = _geminiThinking(this.model, level);
     if (thinking) payload.generationConfig.thinkingConfig = thinking;
 
-    const send = () => _send(this.url, {
+    const stream = _streams(options);
+    const send = () => _send(stream ? this.streamUrl : this.url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.apiKey },
       body: JSON.stringify(payload),
@@ -237,7 +301,32 @@ class GeminiClient {
       if (res.status === 400 && /api[ _-]?key/i.test(detail)) throw _httpError(401, this.name, detail);
       throw _httpError(res.status, this.name, detail);
     }
-    const data = await res.json();
+    let data;
+    if (stream && !_wholeJSON(res)) {
+      // Each event is a piece of the answer; the last ones carry the finish reason and the usage.
+      let full = '', reason = '', usageMeta = null, feedback = null;
+      await _readSSE(res, (payload) => {
+        const j = _jsonOr(payload);
+        if (!j) return;
+        if (j.error) throw _httpError(j.error.code || 500, this.name, j.error.message || '');
+        if (j.usageMetadata) usageMeta = j.usageMetadata;
+        if (j.promptFeedback && j.promptFeedback.blockReason) feedback = j.promptFeedback;
+        const c = j.candidates && j.candidates[0];
+        if (c && c.finishReason) reason = c.finishReason;
+        const ps = (c && c.content && Array.isArray(c.content.parts)) ? c.content.parts : [];
+        const d = ps.filter(q => q && typeof q.text === 'string' && !q.thought).map(q => q.text).join('');
+        if (d) { full += d; _say(options, full, d); }
+      }, this.name);
+      data = { usageMetadata: usageMeta || {}, promptFeedback: feedback,
+        candidates: [{ finishReason: reason, content: { parts: [{ text: full }] } }] };
+    } else {
+      data = await res.json();
+      if (stream) {
+        const c0 = data && data.candidates && data.candidates[0];
+        const t0 = ((c0 && c0.content && c0.content.parts) || []).filter(q => q && typeof q.text === 'string' && !q.thought).map(q => q.text).join('');
+        if (t0) _say(options, t0, t0);
+      }
+    }
     // Google bills the reasoning (thoughtsTokenCount) as output too.
     const u = data.usageMetadata || {};
     _report(options, {
@@ -290,6 +379,8 @@ class OpenAIStyleClient {
     if (systemPrompt) messages.push({ role: 'system', content: String(systemPrompt) });
     messages.push({ role: 'user', content: String(prompt || '') });
     const payload = { model: this.model, messages };
+    const stream = _streams(options);
+    if (stream) payload.stream = true;
     const maxT = options.maxTokens || DEFAULT_MAX_TOKENS;
     const temp = options.temperature !== undefined ? options.temperature : 0.7;
     const tag = (what) => this.base + '|' + this.model + '|' + what;
@@ -298,10 +389,13 @@ class OpenAIStyleClient {
       if (_OAI_REFUSED.has(tag('max_tokens'))) payload.max_completion_tokens = maxT;
       else payload.max_tokens = maxT;
       if (!_OAI_REFUSED.has(tag('temperature'))) payload.temperature = temp;
+      // The usage comes in a last chunk only if asked for (some servers refuse the option: then without).
+      delete payload.stream_options;
+      if (stream && !_OAI_REFUSED.has(tag('stream_options'))) payload.stream_options = { include_usage: true };
     };
     build();
 
-    const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+    const headers = { 'Content-Type': 'application/json', 'Accept': stream ? 'text/event-stream' : 'application/json' };
     if (this.apiKey) headers.Authorization = 'Bearer ' + this.apiKey;
     const send = () => _send(this._endpoint(), {
       method: 'POST', headers, body: JSON.stringify(payload), signal: options.signal
@@ -309,10 +403,11 @@ class OpenAIStyleClient {
 
     let res = await send();
     // A 400 that names one of the two parameters some models refuse: once more without it.
-    for (let i = 0; i < 2 && res.status === 400; i++) {
+    for (let i = 0; i < 3 && res.status === 400; i++) {
       const { detail } = await _readError(res.clone());
       let changed = false;
-      if (/max_tokens/.test(detail) && !_OAI_REFUSED.has(tag('max_tokens'))) { _OAI_REFUSED.add(tag('max_tokens')); changed = true; }
+      if (/stream_options/.test(detail) && payload.stream_options) { _OAI_REFUSED.add(tag('stream_options')); changed = true; }
+      else if (/max_tokens/.test(detail) && !_OAI_REFUSED.has(tag('max_tokens'))) { _OAI_REFUSED.add(tag('max_tokens')); changed = true; }
       else if (/temperature/i.test(detail) && !_OAI_REFUSED.has(tag('temperature'))) { _OAI_REFUSED.add(tag('temperature')); changed = true; }
       if (!changed) break;
       build();
@@ -323,7 +418,32 @@ class OpenAIStyleClient {
       const { detail } = await _readError(res);
       throw _httpError(res.status, this.name, detail);
     }
-    const data = await res.json();
+    let data;
+    if (stream && !_wholeJSON(res)) {
+      let full = '', reason = '', usage = null, inner = '';
+      await _readSSE(res, (payload) => {
+        if (payload.trim() === '[DONE]') return;
+        const j = _jsonOr(payload);
+        if (!j) return;
+        if (j.error && j.error.message) inner = j.error.message;
+        if (j.usage) usage = j.usage;
+        const c = j.choices && j.choices[0];
+        if (!c) return;
+        if (c.finish_reason) reason = c.finish_reason;
+        const dc = c.delta && c.delta.content;
+        const d = Array.isArray(dc) ? dc.map(x => (x && typeof x.text === 'string') ? x.text : '').join('') : (typeof dc === 'string' ? dc : '');
+        if (d) { full += d; _say(options, full, d); }
+      }, this.name);
+      data = { usage: usage || {}, choices: [{ finish_reason: reason, message: { content: full } }] };
+      if (inner) data.error = { message: inner };
+    } else {
+      data = await res.json();
+      if (stream) {
+        const m0 = data && data.choices && data.choices[0] && data.choices[0].message;
+        const t0 = m0 && typeof m0.content === 'string' ? m0.content : '';
+        if (t0) _say(options, t0, t0);
+      }
+    }
     _report(options, _openaiUsage(data));
     const choice = data.choices && data.choices[0];
     const content = choice && choice.message && choice.message.content;
@@ -408,14 +528,15 @@ function _claudeTakesTemperature(model) {
 }
 
 // Effort (output_config.effort) controls how much the model thinks on the current models: Opus 4.5+,
-// the 4.6+ family and every 5.x model. UMBRA's 'minimal' is the lowest effort there is.
+// the 4.6+ family and every 5.x model. UMBRA's 'minimal' is the lowest effort there is; 'medium' (only
+// Pretraducir asks for it) is passed as it is.
 function _claudeEffort(model, level) {
   if (!level) return null;
   const v = _claudeVersion(model);
   if (!v) return null;
   const opus45 = /opus/.test(String(model)) && v[0] === 4 && v[1] === 5;
   if (!(v[0] >= 5 || (v[0] === 4 && v[1] >= 6) || opus45)) return null;
-  return level === 'high' ? 'high' : 'low';
+  return level === 'high' ? 'high' : level === 'medium' ? 'medium' : 'low';
 }
 
 const _CLAUDE_REFUSED = new Set();
@@ -431,15 +552,24 @@ class AnthropicClient {
   async complete(prompt, systemPrompt, options = {}) {
     if (!this.apiKey) throw _err('NO_KEY', 'Falta la clave de API de ' + this.name + '.');
     if (!this.model) throw _err('NO_MODEL', 'Falta el nombre del modelo de ' + this.name + '.');
+    const text0 = String(prompt || '');
+    // The start that repeats from one call to the next, marked for the cache (read at a fraction of the price).
+    const cp = options.cachePrefix && text0.length > options.cachePrefix.length && text0.startsWith(options.cachePrefix) ? options.cachePrefix : '';
+    const content = cp ? [{ type: 'text', text: cp, cache_control: { type: 'ephemeral' } }, { type: 'text', text: text0.slice(cp.length) }] : text0;
+    const messages = [{ role: 'user', content }];
     const payload = {
       model: this.model,
       max_tokens: options.maxTokens || DEFAULT_MAX_TOKENS,
-      messages: [{ role: 'user', content: String(prompt || '') }]
+      messages
     };
     if (systemPrompt) payload.system = String(systemPrompt);
     if (_claudeTakesTemperature(this.model) && options.temperature !== undefined) payload.temperature = options.temperature;
     const effort = _CLAUDE_REFUSED.has(this.model + '|effort') ? null : _claudeEffort(this.model, options.thinking || null);
     if (effort) payload.output_config = { effort };
+    const tools = Array.isArray(options.tools) ? options.tools.filter(t => t && t.name && typeof t.execute === 'function') : [];
+    if (tools.length) payload.tools = tools.map(t => ({ name: t.name, description: t.description || '', input_schema: t.inputSchema || { type: 'object', properties: {} } }));
+    const stream = _streams(options);
+    if (stream) payload.stream = true;
 
     const send = () => _send(this.url, {
       method: 'POST',
@@ -452,41 +582,112 @@ class AnthropicClient {
       body: JSON.stringify(payload),
       signal: options.signal
     }, this.name);
-    let res = await send();
-    // A model that refuses the effort setting: once more without it (and not again this page's life).
-    if (res.status === 400 && payload.output_config) {
-      const { detail } = await _readError(res.clone());
-      if (/effort|output_config/i.test(detail)) {
-        _CLAUDE_REFUSED.add(this.model + '|effort');
-        delete payload.output_config;
-        res = await send();
+
+    const usage = { input: 0, cached: 0, output: 0, thoughts: 0 };
+    let full = '';
+    for (let round = 0; round < 6; round++) {
+      let res = await send();
+      // A model that refuses the effort setting: once more without it (and not again this page's life).
+      if (res.status === 400 && payload.output_config) {
+        const { detail } = await _readError(res.clone());
+        if (/effort|output_config/i.test(detail)) {
+          _CLAUDE_REFUSED.add(this.model + '|effort');
+          delete payload.output_config;
+          res = await send();
+        }
       }
+      if (!res.ok) {
+        if (round) _report(options, usage);
+        const { detail } = await _readError(res);
+        throw _httpError(res.status, this.name, detail);
+      }
+      if (round && full) { full += '\n\n'; if (stream) _say(options, full, '\n\n'); }
+      const asStream = stream && !_wholeJSON(res);
+      const got = asStream ? await this._readStream(res, options, (d) => { full += d; _say(options, full, d); })
+        : await this._readWhole(res);
+      if (!asStream) {
+        const t = got.blocks.filter(b => b && b.type === 'text' && typeof b.text === 'string').map(b => b.text).join('');
+        full += t;
+        if (stream && t) _say(options, full, t);
+      }
+      // input_tokens counts only the uncached part: every token sent = uncached + cache reads + cache
+      // writes. output_tokens includes the thinking, which Anthropic does not report apart.
+      const u = got.usage || {};
+      const cachedRead = u.cache_read_input_tokens || 0;
+      usage.input += (u.input_tokens || 0) + cachedRead + (u.cache_creation_input_tokens || 0);
+      usage.cached += cachedRead;
+      usage.output += u.output_tokens || 0;
+      const reason = got.reason || '';
+      if (reason === 'tool_use' && tools.length && round < 5) {
+        // The model asks for one or more searches: their answers go back in the next round.
+        const blocks = got.blocks.filter(Boolean);
+        messages.push({ role: 'assistant', content: blocks });
+        const results = [];
+        for (const b of blocks.filter(x => x.type === 'tool_use')) {
+          const t = tools.find(x => x.name === b.name);
+          try {
+            const r = t ? await t.execute(b.input || {}, { signal: options.signal }) : 'Herramienta desconocida.';
+            results.push({ type: 'tool_result', tool_use_id: b.id, content: typeof r === 'string' ? r : JSON.stringify(r) });
+          } catch (e) {
+            results.push({ type: 'tool_result', tool_use_id: b.id, content: 'Error: ' + ((e && e.message) || String(e)), is_error: true });
+          }
+        }
+        messages.push({ role: 'user', content: results });
+        continue;
+      }
+      _report(options, usage);
+      if (reason === 'refusal') {
+        const cat = got.stopDetails && got.stopDetails.category;
+        throw _refused(this.name, cat ? 'categor\u00eda ' + cat : 'negativa del modelo');
+      }
+      if (reason === 'max_tokens') throw _truncated(this.name, full);
+      if (!full.trim()) throw _empty(this.name, reason);
+      return full;
     }
-    if (!res.ok) {
-      const { detail } = await _readError(res);
-      throw _httpError(res.status, this.name, detail);
-    }
+    _report(options, usage);
+    throw _err('EMPTY', this.name + ' ha pedido demasiadas b\u00fasquedas seguidas sin responder.');
+  }
+
+  async _readWhole(res) {
     const data = await res.json();
-    // input_tokens counts only the uncached part: every token sent = uncached + cache reads + cache
-    // writes. output_tokens includes the thinking, which Anthropic does not report apart.
-    const u = data.usage || {};
-    const cachedRead = u.cache_read_input_tokens || 0;
-    _report(options, {
-      input: (u.input_tokens || 0) + cachedRead + (u.cache_creation_input_tokens || 0),
-      cached: cachedRead,
-      output: u.output_tokens || 0,
-      thoughts: 0
-    });
-    const blocks = Array.isArray(data.content) ? data.content : [];
-    const text = blocks.filter(b => b && b.type === 'text' && typeof b.text === 'string').map(b => b.text).join('');
-    const reason = data.stop_reason || '';
-    if (reason === 'refusal') {
-      const cat = data.stop_details && data.stop_details.category;
-      throw _refused(this.name, cat ? 'categor\u00eda ' + cat : 'negativa del modelo');
-    }
-    if (reason === 'max_tokens') throw _truncated(this.name, text);
-    if (!text) throw _empty(this.name, reason);
-    return text;
+    return { blocks: Array.isArray(data.content) ? data.content : [], reason: data.stop_reason || '', usage: data.usage || {}, stopDetails: data.stop_details || null };
+  }
+
+  /** The Messages API as events: the blocks rebuilt (text, thinking with its signature, tool calls). */
+  async _readStream(res, options, onDelta) {
+    const blocks = [];
+    let reason = '', stopDetails = null;
+    const usage = {};
+    await _readSSE(res, (payload) => {
+      const j = _jsonOr(payload);
+      if (!j) return;
+      if (j.type === 'message_start') {
+        const u = (j.message && j.message.usage) || {};
+        for (const k of ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']) usage[k] = u[k] || 0;
+      } else if (j.type === 'content_block_start') {
+        const b = Object.assign({}, j.content_block);
+        if (b.type === 'tool_use') { b._json = ''; b.input = {}; }
+        blocks[j.index] = b;
+      } else if (j.type === 'content_block_delta') {
+        const b = blocks[j.index], d = j.delta || {};
+        if (!b) return;
+        if (d.type === 'text_delta') { b.text = (b.text || '') + d.text; onDelta(d.text); }
+        else if (d.type === 'thinking_delta') b.thinking = (b.thinking || '') + d.thinking;
+        else if (d.type === 'signature_delta') b.signature = (b.signature || '') + d.signature;
+        else if (d.type === 'input_json_delta') b._json += d.partial_json || '';
+      } else if (j.type === 'content_block_stop') {
+        const b = blocks[j.index];
+        if (b && b.type === 'tool_use') { b.input = (b._json && _jsonOr(b._json)) || {}; delete b._json; }
+      } else if (j.type === 'message_delta') {
+        if (j.delta && j.delta.stop_reason) reason = j.delta.stop_reason;
+        if (j.delta && j.delta.stop_details) stopDetails = j.delta.stop_details;
+        if (j.usage && typeof j.usage.output_tokens === 'number') usage.output_tokens = j.usage.output_tokens;
+      } else if (j.type === 'error') {
+        const e = j.error || {};
+        throw _err(/overloaded/i.test(e.type || '') ? 'HTTP_5XX' : 'HTTP_STREAM', 'Error de ' + this.name + ' mientras respond\u00eda: ' + (e.message || e.type || ''), { detail: e.message || '' });
+      }
+    }, this.name);
+    return { blocks, reason, usage, stopDetails };
   }
 }
 
