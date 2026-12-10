@@ -84,6 +84,16 @@ const T = {
       '**Traducir nombres con**: el que propone la forma espa\u00f1ola de los nombres sin propuesta.',
       'Sin modelo propio, cada tarea usa el general de Ajustes \u203a Proveedores y modelos. Los proveedores y las claves son los de UMBRA.',
       '**Esfuerzo**: cu\u00e1nto razona el modelo (se cobra como salida). **Contexto econ\u00f3mico**: solo lo relevante para la tanda. **Env\u00edo diferido**: la mitad de precio, pero tarda (hasta 24 horas); Pretraducir lo recoge sola mientras est\u00e1 abierta.'] ] },
+  'pretrad-pend': { t: 'T\u00e9rminos sin traducir', b: [
+    'Un nombre \u00abPor decidir\u00bb (sin forma espa\u00f1ola en la tabla de etiquetas) vuelve en la pretraducci\u00f3n tal como est\u00e1 en el original. Se marca en \u00e1mbar; al pasar el rat\u00f3n se ve su etiqueta.',
+    ['**Aviso de la tanda**: cu\u00e1ntos t\u00e9rminos quedan sin traducir; cada nombre lleva a su fila en la tabla de etiquetas.',
+      '**Se actualiza solo**: en cuanto escribe la forma espa\u00f1ola en la tabla (o se aprende de su revisi\u00f3n), se pone en cada segmento de las pretraducciones que a\u00fan no ha revisado. Sin IA y sin coste.',
+      '**Lo que haya editado a mano no se toca**. Las tandas pretraducidas antes de este cambio reciben una propuesta de sustituci\u00f3n, que usted acepta o no.',
+      '**Al copiar, descargar o enviar a DeepL Assistant** con t\u00e9rminos pendientes, Pretraducir pregunta antes; puede seguir igualmente.'] ] },
+  'pretrad-tags': { t: 'Tabla de etiquetas', b: [
+    'Cada nombre que se oculta a la IA, con su forma espa\u00f1ola. Lo \u00abPor decidir\u00bb no tiene forma todav\u00eda: escr\u00edbala aqu\u00ed, con su art\u00edculo si lo lleva (\u00abla Oficina\u2026\u00bb da g\u00e9nero y n\u00famero).',
+    ['Lo que escribe se guarda solo, pasa a su glosario de etiquetas y se aplica a las pretraducciones que a\u00fan no ha revisado (sin IA).',
+      'Al guardar su revisi\u00f3n, Pretraducir aprende las formas espa\u00f1olas que puso a los nombres (tambi\u00e9n a los que estaban por decidir) y las aplica igual; puede deshacerlo.'] ] },
   'pretrad-review': { t: 'Revisar en UMBRA', b: [
     'Abre el documento en UMBRA como un proyecto de revisi\u00f3n: el original y, de cada segmento, su versi\u00f3n m\u00e1s reciente (la revisada o, si no, la pretraducci\u00f3n). No se env\u00eda nada a la IA.',
     ['El proyecto nuevo empieza enmascarado, como todos: pase por Enmascarar y luego por Revisar.',

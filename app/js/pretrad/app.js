@@ -16,6 +16,7 @@
  */
 
 import { Masker } from './masker.js';
+import * as BS from './borrador-sync.js';
 import { openDB, loadLegacyText, saveLegacyText, saveFile } from './db.js';
 import { sample, parseJSON, onAIChanged, onRecorded } from './ai.js';
 import { PRETRAD_MODULES } from './modules.js';
@@ -84,7 +85,7 @@ async function lotesRevisar(manual){
       if(!r){if(manual)flash(t.id,'Sigue en cola. La app lo comprueba cada minuto mientras est\u00e1 abierta.');await db.doc(tp(t)).update({lote:{...t.lote,visto:Date.now()}});continue}
       if(r.error){await db.doc(tp(t)).update({lote:null});flash(t.id,'El env\u00edo diferido ha fallado: '+r.error+' Puedes volver a enviarlo.');continue}
       const L=t.lote;
-      await aplicarRespuesta(t,L.idxs,r.text,{srcTags:L.tags,map:L.map,arts:L.arts||null,soloFaltan:L.solo,truncated:r.stop==='max_tokens',usage:r.usage,mo:L.mo,q:{pedido:L.modelo,resp:r.model||L.modelo,conf:true},dur:Date.now()-L.creado,durPrim:Date.now()-L.creado,lote:true});
+      await aplicarRespuesta(t,L.idxs,r.text,{srcTags:L.tags,map:L.map,arts:L.arts||null,ent:L.ent||null,soloFaltan:L.solo,truncated:r.stop==='max_tokens',usage:r.usage,mo:L.mo,q:{pedido:L.modelo,resp:r.model||L.modelo,conf:true},dur:Date.now()-L.creado,durPrim:Date.now()-L.creado,lote:true});
     }catch(e){if(manual)flash(t.id,errMsg(e))}
   }
 }
@@ -1034,6 +1035,7 @@ function vDoc(){
    <div class="prog"><div class="bar" role="img" aria-label="${rev} de ${tot} segmentos revisados"><i style="width:${pc}%"></i></div><span class="note"><strong style="color:var(--ink)">${fN(rev)} de ${fN(tot)}</strong> segmentos revisados (${pc} %)</span>
     <span class="sp"></span><button class="ghost sm" data-act="revisarUmbra" title="Abre el documento en UMBRA como un proyecto de revisi\u00f3n (original y tu \u00faltima versi\u00f3n de cada segmento)">Revisar en UMBRA</button>${hb('pretrad-review')}<button class="ghost sm" data-act="bajarDoc">Descargar</button><button class="ghost sm dan" data-act="borrarDoc">Borrar</button></div>
    ${S.confirm==='doc'?`<div class="confirm">\u00bfBorrar \u00ab${esc(d.nombre)}\u00bb y todas sus tandas? Las normas aprendidas se conservan.<span class="sp"></span><button data-act="noConf">Cancelar</button><button class="pri" data-act="siBorrarDoc">Borrar</button></div>`:''}
+   ${pendAskHtml('doc')}
    ${(S.manualBase??S.manualFile)?'':`<div class="msg" style="margin-bottom:0">Falta tu manual de estilo: sin \u00e9l, la IA solo tiene tus normas aprendidas. <button class="ghost sm" data-act="view" data-v="manual">Cargarlo en Manual</button></div>`}
    <div class="sumia"><span class="slabel" style="margin:0">IA</span><span class="sumtxt">${resumenIA(d)}</span><button class="sm${S.ajOpen?' pri':''}" data-act="ajPanel" aria-expanded="${S.ajOpen?'true':'false'}">${S.ajOpen?'Cerrar ajustes':'Ajustes de IA'}</button>${hb('pretrad-privacy')}</div>
    ${sinClave?`<div class="msg err" style="margin-bottom:0">No hay ning\u00fan proveedor de IA con clave. <button class="ghost sm" data-act="umbraAjustes">A\u00f1adirlo en Ajustes \u203a Proveedores y modelos</button></div>`:sinClaveA?`<div class="msg" style="margin-bottom:0">El modelo elegido para aprender de tus revisiones no tiene clave: se usar\u00e1 otro. El\u00edgelo en \u00abAjustes de IA\u00bb.</div>`:ia&&ia.fallback?`<div class="msg" style="margin-bottom:0">El modelo elegido para pretraducir no se puede usar (sin clave o sin proveedor): se usa ${esc(nomIA('pretrad'))}.</div>`:''}
@@ -1060,7 +1062,7 @@ function tabla(t,cols){
     const b=t.borrador?.[i]||'',r=t.revisada?.[i]||'',chg=t.revisada&&t.borrador&&clean(b)!==clean(r),av=AV&&AV[i]||[];
     if(solo&&!av.length)return'';
     const marca=av.length?`<details class="aviso"><summary title="${esc(av.map(a=>a.msg).join('\n'))}">\u26a0 ${av.length} aviso${av.length>1?'s':''}</summary><ul>${av.map(a=>`<li><b>${esc(CONTROLES[a.cod])}:</b> ${esc(a.msg)} <button class="ghost sm" data-act="silenciar" data-v="${a.cod}" title="Deja de comprobar \u00ab${esc(CONTROLES[a.cod])}\u00bb en todas las tandas">No avisar m\u00e1s de esto</button></li>`).join('')}</ul></details>`:'';
-    return`<tr class="${chg?'chg':''}${t.borrador&&!b&&!t.modelo?' miss':''}${av.length?' av':''}"><td class="num">${t.ini+i}</td><td>${esc(o)}</td>${cols.includes('bor')?`<td class="bor">${b?esc(b):'<em>(falta)</em>'}${marca}</td>`:''}${cols.includes('rev')?`<td class="rev">${esc(r)}</td>`:''}</tr>`;
+    return`<tr class="${chg?'chg':''}${t.borrador&&!b&&!t.modelo?' miss':''}${av.length?' av':''}"><td class="num">${t.ini+i}</td><td>${esc(o)}</td>${cols.includes('bor')?`<td class="bor">${b?bordHtml(t,i,b):'<em>(falta)</em>'}${marca}</td>`:''}${cols.includes('rev')?`<td class="rev">${esc(r)}</td>`:''}</tr>`;
   }).join('');
   const nA=AV?AV.flat().length:0,nS=AV?AV.filter(a=>a.length).length:0;
   const cab=AV&&!t.modelo?`<div class="tools ctl"><span>${nA?`<b>Control:</b> ${nA} aviso${nA>1?'s':''} en ${nS} segmento${nS>1?'s':''}`:'<b>Control:</b> sin avisos'}${(S.ajustes.silencio||[]).length?` <span class="note">(sin comprobar: ${S.ajustes.silencio.map(k=>CONTROLES[k]).join(', ')} <button class="ghost sm" data-act="silenciar" data-v="">volver a comprobarlo todo</button>)</span>`:''}</span>${nA?`<label style="margin:0;font-weight:400;display:flex;gap:6px;align-items:center"><input type="checkbox" data-soloav="${esc(t.id)}"${solo?' checked':''}> Solo con avisos</label>${t.revisada?'':`<button class="sm" data-act="corregirAv" data-id="${esc(t.id)}"${S.run||!sample?' disabled':''} title="Env\u00eda solo esos segmentos y sus avisos; gasta tokens">Pedir a la IA que corrija solo los segmentos con avisos</button>`}`:''}</div>`:'';
@@ -1107,6 +1109,7 @@ function vTanda(t){
    <div class="info"><span>Contexto ${ECO()?'econ\u00f3mico':'completo'}: manual, tu parte revisada y Legacy</span><span>${nRefs?`${nRefs} referencia${nRefs>1?'s':''} adjunta${nRefs>1?'s':''}`:'Sin referencias adjuntas'} \u00b7 <button class="ghost sm" data-act="view" data-v="refs">${nRefs?'Ver':'A\u00f1adir'}</button></span>${mkOn?'<span style="color:var(--s3);font-weight:600">Enmascaramiento activado</span>':''}${t.modeloIA?`<span>${t.modeloConf?'Respondi\u00f3':'Modelo'}: <strong>${esc(t.modeloIA)}</strong>${t.esfuerzoIA?' \u00b7 esfuerzo '+esc(t.esfuerzoIA):''}${t.dur?(t.diferido?` \u00b7 diferida: lleg\u00f3 en ${seg(t.dur)}`:` \u00b7 tard\u00f3 ${seg(t.dur)} (el primer texto lleg\u00f3 a los ${seg(t.durPrim)})`):''}</span>`:''}${t.tokEnv?`<span>${t.tokReal?'':'\u2248 '}${fN(t.tokEnv)} tokens de entrada${t.tokReal?'':' por ronda'}${t.tokSal?' \u00b7 '+fN(t.tokSal)+' de salida':''} \u00b7 contexto ${esc(t.ctxModo||'')}</span>`:''}</div>
    ${t.borrador?`<div class="tools"><span>Para revisarla en DeepL:</span><button class="${t.revisada?'':'pri'} sm" data-act="copiar" data-id="${esc(t.id)}" data-c="solo">Copiar solo la traducci\u00f3n</button><button class="sm" data-act="daEnviar" data-id="${esc(t.id)}" title="A\u00f1ade los pares de esta tanda al bitexto elegido en DeepL Assistant">Enviar a DeepL Assistant</button><button class="sm" data-act="copiar" data-id="${esc(t.id)}" data-c="bor">Copiar bitexto</button><button class="sm" data-act="bajar" data-id="${esc(t.id)}" data-c="bor">Descargar .txt</button></div>
    ${S.daAsk===t.id?`<div class="card" style="margin:8px 0"><b>C\u00f3digo de enlace de DeepL Assistant</b><p class="note" style="margin:0">Est\u00e1 en DeepL Assistant \u203a Ajustes \u203a IA \u203a Pretraducciones de Claude (\u00abCopiar el c\u00f3digo\u00bb). Solo hay que pegarlo una vez.</p><div class="row"><input type="text" data-draft="da-token" placeholder="XXXX-XXXX-XXXX" aria-label="C\u00f3digo de enlace" style="flex:1;min-width:160px"><button class="pri sm" data-act="daToken" data-id="${esc(t.id)}">Guardar y enviar</button><button class="sm" data-act="daNo">Cancelar</button></div></div>`:''}
+   ${pendAvisoHtml(t)}${pendAskHtml(t.id)}
    ${tabla(t,t.revisada?['bor','rev']:['bor'])}
    ${t.revisada&&nCambios?`<p class="note">Los segmentos que cambiaste est\u00e1n marcados en \u00e1mbar.</p>`:''}
    ${t.notas?`<details class="box" open><summary>Notas de la pretraducci\u00f3n</summary><div class="notas">${esc(t.notas)}</div>${t.notasMk?`<p class="note" style="margin:6px 0 0">La IA escribi\u00f3 estas notas con etiquetas; tu navegador las cambia por los nombres para que se puedan leer.</p><details class="box"><summary>Ver las notas tal como las escribi\u00f3 la IA</summary><div class="notas">${esc(t.notasMk)}</div></details>`:''}</details>`:''}
@@ -1121,7 +1124,7 @@ function vTanda(t){
    <div class="row" style="margin-top:8px"><button class="pri" data-act="guardarRev" data-id="${esc(t.id)}"${busy?' disabled':''}>Guardar revisi\u00f3n</button></div>${t.revisada?'</div></details>':''}`;
   const b2x=()=>b2+(S.etqAviso&&S.etqAviso.tid===t.id?b2b:'');
   const av=S.etqAviso&&S.etqAviso.tid===t.id?S.etqAviso:null;
-  const b2b=av?`<div class="msg ok" style="margin-top:8px"><strong>De tu revisi\u00f3n he aprendido ${av.hechos.length} forma${av.hechos.length===1?'':'s'} espa\u00f1ola${av.hechos.length===1?'':'s'} de etiquetas</strong>${av.hechos.length?' (con su art\u00edculo, g\u00e9nero y n\u00famero), ya aplicadas a todo el documento y guardadas en tu glosario de etiquetas:<br>'+av.hechos.map(x=>'\u2022 '+esc(x)).join('<br>'):'.'}${av.dudas.length?`<br><span class="note">No lo tengo claro en: ${av.dudas.map(esc).join('; ')}. Corr\u00edgelas t\u00fa en la lista de etiquetas.</span>`:''}<div class="row" style="margin-top:6px">${S.etqDeshacer?'<button class="sm" data-act="etqAviso" data-v="deshacer">Deshacer</button>':''}<button class="sm ghost" data-act="etqAviso">Entendido</button></div></div>`:'';
+  const b2b=av?`<div class="msg ok" style="margin-top:8px"><strong>De tu revisi\u00f3n he aprendido ${av.hechos.length} forma${av.hechos.length===1?'':'s'} espa\u00f1ola${av.hechos.length===1?'':'s'} de etiquetas</strong>${av.hechos.length?' (con su art\u00edculo, g\u00e9nero y n\u00famero), ya aplicadas a todo el documento y guardadas en tu glosario de etiquetas:<br>'+av.hechos.map(x=>'\u2022 '+esc(x)).join('<br>'):'.'}${av.dudas.length?`<br><span class="note">No lo tengo claro en: ${av.dudas.map(esc).join('; ')}. Corr\u00edgelas t\u00fa en la lista de etiquetas.</span>`:''}<div class="row" style="margin-top:6px">${S.etqDeshacer?'<button class="sm" data-act="etqAviso" data-v="deshacer">Deshacer</button>':''}<button class="sm ghost" data-act="etqAviso">Entendido</button></div>${mkFixBar()}</div>`:'';
   h+=paso(2,c2,'Tu revisi\u00f3n',!t.borrador?'Primero, pretraduce la tanda':t.revisada?`${nCambios} cambios`:'Pendiente',t.revisada?`<button class="sm" data-act="copiar" data-id="${esc(t.id)}" data-c="rev">Copiar revisi\u00f3n</button>`:'',b2x());
   // paso 3
   const c3=!t.revisada?'fut':(t.estado==='destilada'&&!pend.length)?'done':'';
@@ -1271,11 +1274,11 @@ function vMascara(d){
 }
 /* ---------- Revisi\u00f3n del enmascaramiento antes de enviar ---------- */
 const reForma=f=>new RegExp('(?<![\\p{L}\\p{N}])'+String(f).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}\\p{N}])','gu');
-const cuentaEn=f=>S.tandas.filter(t=>t.borrador&&!t.revisada).reduce((a,t)=>a+t.borrador.reduce((b,x)=>b+((String(x).match(reForma(f))||[]).length),0),0);
+const cuentaEn=f=>S.tandas.filter(t=>t.borrador&&!t.revisada&&!t.borradorMk).reduce((a,t)=>a+t.borrador.reduce((b,x)=>b+((String(x).match(reForma(f))||[]).length),0),0);
 function mkFixBar(){const x=S.mkFix;if(!x||!x.pares.length)return'';const n=x.pares.reduce((a,p)=>a+p.n,0);return`<div class="confirm" style="background:var(--s2t);border-color:var(--s2)"><span>${x.pares.length===1?`\u00ab${esc(x.pares[0].viejo)}\u00bb aparece ${n} ${n>1?'veces':'vez'}`:`Las formas antiguas de ${x.pares.length} etiquetas aparecen ${n} veces`} en pretraducciones que a\u00fan no has revisado. \u00bfLas cambio tambi\u00e9n ah\u00ed${x.pares.length===1?` por \u00ab${esc(x.pares[0].nuevo)}\u00bb`:''}?</span><span class="sp"></span><button class="sm" data-act="mkFix" data-v="no">No</button><button class="sm pri" data-act="mkFix" data-v="si">Corregirlas</button></div>`}
 async function mkFixAplicar(){
   const x=S.mkFix;S.mkFix=null;if(!x)return;let n=0;
-  try{for(const t of S.tandas.filter(t=>t.borrador&&!t.revisada)){let k=0;const b=t.borrador.map(s=>{let r=String(s);for(const p of x.pares)r=r.replace(reForma(p.viejo),()=>{k++;return p.nuevo});return r});if(k){await db.doc(tp(t)).update({borrador:b});n+=k}}
+  try{for(const t of S.tandas.filter(t=>t.borrador&&!t.revisada&&!t.borradorMk)){let k=0;const b=t.borrador.map(s=>{let r=String(s);for(const p of x.pares)r=r.replace(reForma(p.viejo),()=>{k++;return p.nuevo});return r});if(k){await db.doc(tp(t)).update({borrador:b});n+=k}}
     flash('doc',`Corregidas ${n} apariciones en las pretraducciones.`)}catch(e){flash('doc','No se pudieron corregir las pretraducciones.')}
 }
 function mkFixDe(pares){const L=pares.filter(p=>p.viejo&&p.nuevo&&p.viejo!==p.nuevo).map(p=>({...p,n:cuentaEn(p.viejo)})).filter(p=>p.n);S.mkFix=L.length?{pares:L}:null;if(L.length)S.forceRender=true}
@@ -1462,6 +1465,7 @@ async function mkCambiar(data){
   const d=curDoc(),c={...mkCfg(d),...data};
   try{await db.doc('docs/'+d.id).update({mask:c})}catch(e){flash(S.mkRev&&S.mkRev.tid||'doc','No se pudo guardar el cambio.');return}
   const prev=S.mkPrev&&S.mkPrev.doc===d.id;S.mkRevM=await getMasker(true,c);S.mkPrevM=S.mkRevM;S.mkPrev=prev?{doc:d.id,list:S.mkRevM.list()}:null;
+  if(c.on)try{const n=await resyncBorradores(null,S.mkRevM);if(n)flash('doc',n===1?'Actualizado 1 segmento de las pretraducciones con la forma nueva.':`Actualizados ${n} segmentos de las pretraducciones con las formas nuevas.`)}catch(e){}
   S.forceRender=true;render();   // se repinta aunque el cursor est\u00e9 en un recuadro: render() lo devuelve a su sitio
 }
 /* ---------- Pantalla de etiquetas: una sola, para la tanda (antes de enviar) y para el documento ----------
@@ -1716,7 +1720,7 @@ function vEtiquetas(t){
     +(quitados.length?`<details class="grupo g-no"><summary><b>No se enmascaran</b> (${quitados.length})</summary><p class="note">${quitados.map(x=>`\u00ab${esc(x)}\u00bb <button class="ghost sm" data-act="mkVolver" data-f="${esc(x)}">volver a enmascarar</button>`).join(' \u00b7 ')}</p></details>`:'');
   const sel=t?`<div class="mkselbar">${S.mkSel?`<span>Enmascarar <b>\u00ab${esc(S.mkSel)}\u00bb</b> como</span><select id="mk-cat" aria-label="Tipo">${['NP','PER','ORG','LUGAR','PAIS','ORGANO','CARGO','X','NUM','FECHA','SIMB'].map(k=>`<option value="${k}"${(S.drafts['mk-cat']||'NP')===k?' selected':''}>${esc(k==='X'?'T\u00e9rmino (otro)':Masker.CAT_ES[k])}</option>`).join('')}</select><span>y reponer como</span><input type="text" id="mk-es" data-draft="mk-es" aria-label="Forma espa\u00f1ola" placeholder="(d\u00e9jalo vac\u00edo si a\u00fan no la sabes)" style="flex:1;min-width:160px"><button class="pri sm" data-act="mkAdd">Enmascarar</button><button class="sm" data-act="mkAdd" data-v="no">Cancelar</button>`:'<span class="note">Para ocultar algo m\u00e1s, selecci\u00f3nalo con el rat\u00f3n en el texto.</span>'}</div>`:'';
   return`<div class="${t?'mkrev':'etqdoc'}">
-   <div class="row"><h3 style="font-size:17px">${t?(t.todo?'Etiquetas de todo el documento':'Etiquetas de esta tanda'):'Etiquetas del documento'}</h3><span class="sp"></span>${t?`<div class="row" role="group" aria-label="Vista"><button class="sm${real?'':' pri'}" data-act="mkVer" data-v="tags">Con etiquetas</button><button class="sm${real?' pri':''}" data-act="mkVer" data-v="real">Texto real</button></div>`:`<input type="search" id="mkf-q" data-draft="mkf-q" placeholder="Buscar" value="${esc((S.mkFilt||{}).q||'')}" style="min-width:160px" aria-label="Buscar etiquetas">`}</div>
+   <div class="row"><h3 style="font-size:17px">${t?(t.todo?'Etiquetas de todo el documento':'Etiquetas de esta tanda'):'Etiquetas del documento'}${hb('pretrad-tags')}</h3><span class="sp"></span>${t?`<div class="row" role="group" aria-label="Vista"><button class="sm${real?'':' pri'}" data-act="mkVer" data-v="tags">Con etiquetas</button><button class="sm${real?' pri':''}" data-act="mkVer" data-v="real">Texto real</button></div>`:`<input type="search" id="mkf-q" data-draft="mkf-q" placeholder="Buscar" value="${esc((S.mkFilt||{}).q||'')}" style="min-width:160px" aria-label="Buscar etiquetas">`}</div>
    ${cab}
    ${mkFixBar()}
    ${X.msg?`<div class="msg">${esc(X.msg)}</div>`:''}
@@ -2127,17 +2131,26 @@ async function aplicarRespuesta(t,idxs,text,o){
   else registrar((o.soloFaltan?'Completar segmentos':'Pretraducir')+' (diferido)',{docId:S.docId,doc:curDoc().nombre,tid:t.id,tanda:etq(t)},'',text.length,o.usage,o.mo,o.q,o.dur,true);
   const{map,notas:n0}=parseOut(text);
   const b=t.borrador?t.borrador.slice():t.origen.map(()=>''),malEt=[];let nArt=0;
+  // The answer with its tags (borradorMk), who each tag was (borradorEnt) and the text that came out (borradorSync):
+  // a Spanish form written later in the tag table reaches these segments without AI (resyncBorradores).
+  const entAll=masked?(o.M?BS.identidades(o.M):o.ent||null):null,keepMk=!!entAll&&(!o.soloFaltan||!t.borrador||!!t.borradorMk);
+  const vac=()=>t.origen.map(()=>'');
+  const mkA=keepMk?(o.soloFaltan&&t.borradorMk?t.borradorMk.slice():vac()):null,entA=keepMk?(o.soloFaltan&&t.borradorEnt?t.borradorEnt.slice():t.origen.map(()=>({}))):null;
+  const syA=keepMk?(o.soloFaltan&&t.borradorSync?t.borradorSync.slice():vac()):null,pdA=keepMk?(o.soloFaltan&&t.borradorPend?t.borradorPend.slice():t.origen.map(()=>[])):null;
   for(const i of idxs){
-    let v=map.get(t.ini+i);
+    let v=map.get(t.ini+i);const raw=v;
     if(v&&masked){if(o.srcTags[t.ini+i]!==tagsDe(v))malEt.push(t.ini+i);const arts=o.M?o.M.arts():o.arts;if(arts&&Masker){const v2=Masker.arreglaArticulos(v,arts);if(v2!==v)nArt++;v=v2}v=unm(v)}
     if(v)b[i]=v;else if(!o.soloFaltan)b[i]='';
+    if(keepMk&&(v||!o.soloFaltan)){mkA[i]=v?raw:'';const e={};for(const x of String(raw||'').match(Masker.tagRe())||[]){const k=Masker.tagBase(x);if(entAll[k])e[k]=entAll[k]}entA[i]=e;syA[i]=b[i];pdA[i]=[]}
   }
   let notas=masked?unm(n0):n0;const notasMk=masked?n0:'';
   if(malEt.length)notas=(notas?notas+'\n\n':'')+`Aviso del enmascaramiento: en los segmentos ${malEt.join(', ')} la IA ha cambiado, quitado o a\u00f1adido alguna etiqueta. Revisa ah\u00ed nombres, cifras y fechas.`;
   const falt=b.filter(x=>!x).length;
   const nt=o.soloFaltan&&t.notas?t.notas+(notas?'\n\n'+notas:''):notas;
   const ntMk=o.soloFaltan&&t.notasMk?t.notasMk+(notasMk?'\n\n'+notasMk:''):notasMk;
-  await db.doc(tp(t)).update({borrador:b,notas:nt,notasMk:ntMk,estado:t.revisada?t.estado:'pretraducida',fBorrador:Date.now(),pre:{modelo:(o.mo&&(o.mo.model||TIER_ID[o.mo.modelTier]))||'',esfuerzo:S.ajustes.esfuerzo||'',contexto:ECO()?'eco':'full',notas:S.ajustes.notas||'breves',revMax:revMax()},tokEnv:o.usage?o.usage.in:Math.round(String(o.prompt||'').length/3),tokSal:o.usage?o.usage.out:0,tokReal:!!o.usage,ctxModo:o.ctx||(ECO()?'econ\u00f3mico':'completo'),modeloIA:o.q.conf?NOMBRE_MOD(o.q.resp):o.q.txt,modeloConf:!!o.q.conf,esfuerzoIA:ESF_TXT[o.mo&&o.mo.effort]||'el habitual',dur:o.dur,durPrim:o.durPrim||o.dur,diferido:!!o.lote,lote:null});
+  const mkF=keepMk?{borradorMk:mkA,borradorEnt:entA,borradorSync:syA,borradorPend:pdA}:{borradorMk:null,borradorEnt:null,borradorSync:null,borradorPend:null};
+  await db.doc(tp(t)).update({borrador:b,...mkF,notas:nt,notasMk:ntMk,estado:t.revisada?t.estado:'pretraducida',fBorrador:Date.now(),pre:{modelo:(o.mo&&(o.mo.model||TIER_ID[o.mo.modelTier]))||'',esfuerzo:S.ajustes.esfuerzo||'',contexto:ECO()?'eco':'full',notas:S.ajustes.notas||'breves',revMax:revMax()},tokEnv:o.usage?o.usage.in:Math.round(String(o.prompt||'').length/3),tokSal:o.usage?o.usage.out:0,tokReal:!!o.usage,ctxModo:o.ctx||(ECO()?'econ\u00f3mico':'completo'),modeloIA:o.q.conf?NOMBRE_MOD(o.q.resp):o.q.txt,modeloConf:!!o.q.conf,esfuerzoIA:ESF_TXT[o.mo&&o.mo.effort]||'el habitual',dur:o.dur,durPrim:o.durPrim||o.dur,diferido:!!o.lote,lote:null});
+  if(keepMk)try{await resyncBorradores([{...t,borrador:b,revisada:t.revisada,...mkF}],o.M||null)}catch(e){}
   const aviso=falt?`Faltan ${falt} segmentos en la respuesta: pulsa \u00abCompletar los que faltan\u00bb.`:malEt.length?`Revisa los segmentos ${malEt.join(', ')}: alguna etiqueta del enmascaramiento no se ha respetado.`:o.truncated?'La respuesta se cort\u00f3 antes de terminar: revisa el final.':o.lote?'Ha llegado la pretraducci\u00f3n diferida.':'';
   const nota=(S.notaEnvio||{})[t.id];if(S.notaEnvio)delete S.notaEnvio[t.id];
   flash(t.id,aviso||nota||'');
@@ -2179,7 +2192,7 @@ async function pretraducir0(t,soloFaltan,op={}){
       S.run.msg='Enviando a la cola de la API\u2026';updRun();
       const map={};if(M)for(const k in src)for(const g of String(src[k]).match(Masker.tagRe())||[]){map[g]=M.unmask(g,'es');if(/g\}$/.test(g))for(const c of['ms','fs','mp','fp']){const v=g.slice(0,-1)+':'+c+'}';map[v]=M.unmask(v,'es')}}
       const job=await sample.defer({key:t.id.replace(/[^\w-]/g,'_'),parts,...mo});
-      await db.doc(tp(t)).update({lote:{job,creado:Date.now(),modelo:job.model,mo,idxs,solo:!!soloFaltan,tags:srcTags,map,arts:M?M.arts():null,tin:Math.round(prompt.length/3)}});
+      await db.doc(tp(t)).update({lote:{job,creado:Date.now(),modelo:job.model,mo,idxs,solo:!!soloFaltan,tags:srcTags,map,arts:M?M.arts():null,ent:M?BS.identidades(M):null,tin:Math.round(prompt.length/3)}});
       S.run=null;flash(t.id,'Enviada en diferido. Suele tardar menos de una hora (como mucho, 24). La app comprueba cada minuto si ha llegado mientras est\u00e1 abierta; si la cierras, lo comprobar\u00e1 al volver a abrirla.');return true;
     }
     S.run.msg='La IA est\u00e1 leyendo el manual y las referencias\u2026';updRun();
@@ -2255,13 +2268,15 @@ function emparejar(A,B){
   return par;
 }
 const ART_RE=/^(?:el|la|los|las|del|al)$/i;
+/* Longest sentence (in words and signs) that the comparison reads: it was 160; the table costs little more. */
+const TOK_MAX=400;
 async function etqDeRevision(t,rev){
   const M=await getMasker(true);if(!M)return;
   const ents=M.list().filter(e=>!['NUM','FECHA','SIMB','URL','PER'].includes(e.cat)&&e.es&&e.es.length>2);
   const cand=new Map();
   t.origen.forEach((_,k)=>{
     const b=String(t.borrador[k]||''),r=String(rev[k]||'');if(!b||!r||clean(b)===clean(r))return;
-    const A=tokR(b),B=tokR(r);if(A.length>160||B.length>160)return;
+    const A=tokR(b),B=tokR(r);if(A.length>TOK_MAX||B.length>TOK_MAX)return;
     const par=emparejar(A,B);
     for(const e of ents){
       const F=tokR(e.es).map(x=>x.lw);if(!F.length)continue;
@@ -2279,7 +2294,10 @@ async function etqDeRevision(t,rev){
         let art='';
         if(ART_RE.test(seg[0].w)){art=seg[0].lw;seg=seg.slice(1)}
         else if(jL>=0&&ART_RE.test(B[jL].w))art=B[jL].lw;   // el art\u00edculo no cambi\u00f3: \u00ablas Rapid\u2026\u00bb \u2192 \u00ablas Fuerzas\u2026\u00bb
-        if(!seg.length||!/^\p{Lu}/u.test(seg[0].w))continue;
+        if(!seg.length)continue;
+        // A name starts with a capital; a term still "Por decidir" may not (\u00abla policia de Northbridge\u00bb): then the whole
+        // stretch between what did not change on each side is its Spanish form, if it is closed on both sides.
+        if(!/^\p{Lu}/u.test(seg[0].w)){if(e.unk&&jL>=0&&jR<B.length&&seg.length<=F.length+3&&!/[.;:!?]/.test(seg.map(x=>x.w).join(''))){const es0=r.slice(seg[0].i,seg[seg.length-1].f).trim();if(es0.toLowerCase()!==e.es.toLowerCase()){const c=cand.get(e.tag)||{e,es:{},art:{}};c.es[es0]=(c.es[es0]||0)+1;const a=art?art.replace(/^(?:del|al)$/,'el'):'-';c.art[a]=(c.art[a]||0)+1;cand.set(e.tag,c)}s0=e1-1}continue}
         {let k=1;while(k<seg.length&&(/^\p{Lu}/u.test(seg[k].w)||(ES_CONN.has(seg[k].lw)&&seg.slice(k+1).some(x=>/^\p{Lu}/u.test(x.w)))))k++;seg=seg.slice(0,k);while(seg.length>1&&ES_CONN.has(seg[seg.length-1].lw))seg.pop()}   // el nombre acaba donde acaban las may\u00fasculas: \u00abFuerzas de la Costa Norte atacaron\u00bb \u2192 \u00abFuerzas de la Costa Norte\u00bb
         if(/[.;:!?]/.test(seg.map(x=>x.w).join('')))continue;
         const es=r.slice(seg[0].i,seg[seg.length-1].f).trim();
@@ -2718,6 +2736,68 @@ async function daEnviar(t){
 }
 
 /* ---------- Copiar y descargar ---------- */
+/* ---------- Terms still "Por decidir" in the drafts (no AI) ----------
+   resyncBorradores rebuilds, from the answer with its tags (borradorMk), every segment of a batch not yet revised
+   whose draft is still the text that came out last time (borradorSync): a Spanish form written in the tag table
+   (by hand, from DeepL or learnt from a revision) reaches it at once. A segment edited by hand is left alone; older
+   batches without borradorMk keep the text replacement (mkFix). It also notes which terms are still pending. */
+async function resyncBorradores(lista,M0){
+  let M=M0||null;
+  if(!M){try{M=await getMasker()}catch(e){M=null}}
+  if(!M)return 0;
+  S.pendForms={doc:S.docId,L:M.list().filter(e=>e.unk).map(e=>({orig:e.orig,tag:e.tag}))};
+  const T=(lista||S.tandas).filter(t=>t&&t.borradorMk&&t.borrador&&!t.revisada&&!t.modelo&&!t.lote);
+  const ix=BS.indice(M);let n=0;
+  for(const t of T){
+    const b=t.borrador.slice(),sync=(t.borradorSync||[]).slice(),pend=t.origen.map((_,i)=>(t.borradorPend||[])[i]||[]);let cambio=false;
+    t.borradorMk.forEach((mk,i)=>{
+      if(!mk||b[i]!==sync[i])return;
+      const r=BS.sustituir(mk,(t.borradorEnt||[])[i]||{},M,ix);if(!r)return;
+      if(r.text!==b[i]){b[i]=r.text;sync[i]=r.text;n++;cambio=true}
+      if(JSON.stringify(r.pend)!==JSON.stringify(pend[i])){pend[i]=r.pend;cambio=true}
+    });
+    if(cambio)try{await db.doc(tp(t)).update({borrador:b,borradorSync:sync,borradorPend:pend})}catch(e){}
+  }
+  return n;
+}
+const pendForms=()=>S.pendForms&&S.pendForms.doc===S.docId?S.pendForms.L:[];
+const pendDe=t=>BS.pendientesDe(t,pendForms());
+/* The draft of a segment with its pending terms in amber. */
+function bordHtml(t,i,b){
+  if(t.revisada||t.modelo)return esc(b);
+  let P=BS.vigente(t,i)?((t.borradorPend||[])[i]||[]).slice():[];
+  if(!BS.vigente(t,i))for(const x of pendForms()){if(!x.orig||x.orig.length<3)continue;const re=new RegExp('(?<![\\p{L}\\p{N}])'+x.orig.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}\\p{N}])','gu');for(const m of b.matchAll(re))P.push({s:m.index,e:m.index+m[0].length,tag:x.tag})}
+  if(!P.length)return esc(b);
+  P.sort((x,y)=>x.s-y.s);let h='',pos=0;
+  for(const p of P){if(p.s<pos||p.e>b.length)continue;h+=esc(b.slice(pos,p.s))+`<mark class="pend" title="Sin traducir: ${esc(p.tag)}">${esc(b.slice(p.s,p.e))}</mark>`;pos=p.e}
+  return h+esc(b.slice(pos));
+}
+/* One notice per batch: how many terms are still without a Spanish form, each one a link to its row. */
+function pendAvisoHtml(t){
+  if(!t.borrador||t.revisada||t.modelo||t.lote)return'';
+  const P=pendDe(t);if(!P.length)return'';
+  return`<div class="msg pendmsg"><span><strong>${P.length===1?'Queda 1 t\u00e9rmino sin traducir':'Quedan '+P.length+' t\u00e9rminos sin traducir'} en esta tanda:</strong> ${P.map(p=>`<button class="lnk" data-act="pendIr" data-id="${esc(t.id)}" data-v="${esc(p.orig)}" title="Ir a su fila en la tabla de etiquetas">${esc(p.orig)}</button>`).join(', ')}. ${t.borradorMk?'En cuanto escribas su forma espa\u00f1ola en la tabla de etiquetas, se pone sola en la pretraducci\u00f3n.':'Cuando escribas su forma espa\u00f1ola en la tabla de etiquetas, te propondr\u00e9 cambiarla en esta pretraducci\u00f3n.'}</span>${hb('pretrad-pend')}</div>`;
+}
+/* Export, copy or send: what each button does once it is clear there is nothing pending, or the translator said yes. */
+async function sacarTexto(a,T,c,b){
+  if(a==='bajarDoc'){const d=curDoc();const txt=S.tandas.map(x=>x.origen.map((o,i)=>o+'\t'+(x.revisada?.[i]||x.borrador?.[i]||'')).join('\n')).join('\n');return bajar(fname(d.nombre)+'_completo.txt',txt,'doc')}
+  if(!T)return;
+  if(a==='copiar')return copiar(c==='solo'?T.origen.map((_,i)=>String(T.borrador?.[i]||'').replace(/[\r\n]+/g,' ')).join('\n'):bitexto(T,c),b);
+  if(a==='bajar')return bajar(`${fname(curDoc().nombre)}_${fname(etq(T))}${c==='rev'?'_revisada':''}.txt`,bitexto(T,c),T.id);
+  if(a==='daEnviar')return daEnviar(T);
+}
+/* Before exporting a draft with terms still "Por decidir": a question, not a block. -> true when it asked. */
+function pendPreguntar(a,T,c,b){
+  if(c==='rev')return false;
+  const n=a==='bajarDoc'?new Set(S.tandas.flatMap(x=>pendDe(x).map(p=>p.orig.toLowerCase()))).size:(T?pendDe(T).length:0);
+  if(!n)return false;
+  S.pendAsk={a,id:T?T.id:null,c:c||'',n};render();return true;
+}
+function pendAskHtml(where){
+  const x=S.pendAsk;if(!x||(where==='doc'?x.id:x.id!==where))return'';
+  const verbo=x.a==='copiar'?'copiar':x.a==='daEnviar'?'enviar':'exportar';
+  return`<div class="confirm pendask"><span>${x.n===1?'Queda 1 t\u00e9rmino sin traducir':'Quedan '+x.n+' t\u00e9rminos sin traducir'} en ${x.id?'esta tanda':'el documento'}: \u00bf${verbo} igualmente?</span><span class="sp"></span><button data-act="pendNo">Cancelar</button><button class="pri" data-act="pendSi">${verbo[0].toUpperCase()+verbo.slice(1)} igualmente</button></div>`;
+}
 async function copiar(txt,btn){
   const o=btn.textContent;
   try{await navigator.clipboard.writeText(txt)}catch{const ta=document.createElement('textarea');ta.value=txt;document.body.append(ta);ta.select();try{document.execCommand('copy')}catch{}ta.remove()}
@@ -2761,7 +2841,8 @@ document.addEventListener('change',async e=>{
     const data={over:(c.over||[]).filter(x=>!F.includes(x.f)),auto:(c.auto||[]).filter(x=>!F.includes(x.f))};if(v)for(const f of F)data.over.push({f,v});
     let code=null;if(!SIN_ART.includes(cat)&&v){if(art)code=art[1];else if(va)code='0'+(el.dataset.gn||'s')}
     if(code){data.gram=(c.gram||[]).filter(x=>!F.includes(x.f));for(const f of F)data.gram.push({f,v:code});const g={...(S.glosGram||{})};for(const f of F)g[f]=code;S.glosGram=g}
-    mkFixDe([{viejo:viejo.replace(/^(el|la|los|las)\s+/,''),nuevo:v}]);await mkCambiar(data);if(v)await glosGuardar(F.map(f=>[f,v]));if(code)try{await db.doc('config/glosEtq').set({o:glosO(),e:S.glosEtq||{},g:S.glosGram,fecha:Date.now()})}catch{}
+    // A term still "Por decidir" has no old value here: older drafts show its original form.
+    mkFixDe(viejo?[{viejo:viejo.replace(/^(el|la|los|las)\s+/,''),nuevo:v}]:JSON.parse(el.dataset.etqes||'[]').map(f=>({viejo:f,nuevo:v})));await mkCambiar(data);if(v)await glosGuardar(F.map(f=>[f,v]));if(code)try{await db.doc('config/glosEtq').set({o:glosO(),e:S.glosEtq||{},g:S.glosGram,fecha:Date.now()})}catch{}
     return}
 
   if(el.dataset&&el.dataset.mkgram){const c=mkCfg(curDoc()),F=JSON.parse(el.dataset.mkgram||'[]').map(f=>f.toLowerCase()),v=el.value;let gram=(Array.isArray(c.gram)?c.gram:[]).filter(x=>!F.includes(x.f));if(v)for(const f of F)gram.push({f,v});
@@ -2819,7 +2900,10 @@ document.addEventListener('click',async e=>{
     case'siBorrarTanda':{const t=S.tandas.find(x=>x.id===id);b.disabled=true;if(t)await borrarTandas(t,b.dataset.v==='todas');render();break}
     case'noConf':S.confirm=null;render();break;
     case'siBorrarDoc':{const did=S.docId,ts=S.tandas.slice();S.confirm=null;try{for(const x of ts)await db.doc(`docs/${did}/tandas/${x.id}`).delete();await db.doc('docs/'+did).delete();abrirDoc(S.docs.find(x=>x.id!==did)?.id||null)}catch(err){flash('doc','No se pudo borrar ('+(err&&err.code||'error')+').')}break}
-    case'bajarDoc':{const d=curDoc();const txt=S.tandas.map(x=>x.origen.map((o,i)=>o+'\t'+(x.revisada?.[i]||x.borrador?.[i]||'')).join('\n')).join('\n');bajar(fname(d.nombre)+'_completo.txt',txt,'doc');break}
+    case'bajarDoc':if(!pendPreguntar(a,null,'',b))sacarTexto(a,null,'',b);break;
+    case'pendSi':{const x=S.pendAsk;S.pendAsk=null;if(x)await sacarTexto(x.a,x.id?S.tandas.find(y=>y.id===x.id):null,x.c,b);render();break}
+    case'pendNo':S.pendAsk=null;render();break;
+    case'pendIr':{await revisarEtiquetas(id||'__doc');const M=S.mkRevM,v=String(b.dataset.v||'').toLowerCase(),e=M&&M.list().find(x=>String(x.orig||'').toLowerCase()===v||(x.forms||[]).some(f=>String(f).toLowerCase()===v));if(e){S.etqVer=e.tag;render();const r=document.querySelector('[data-fila="'+CSS.escape(e.tag)+'"]');if(r){r.classList.add('hl');r.scrollIntoView({block:'center'})}}break}
     case'loteMirar':b.disabled=true;await lotesRevisar(true);break;
     case'loteOlvidar':{let ok=false;try{if(T.lote.job){await sample.cancel(T.lote.job);ok=true}}catch{}try{await db.doc(tp(T)).update({lote:null})}catch{}flash(T.id,ok?'Env\u00edo diferido cancelado. Si el proveedor ya lo hab\u00eda procesado, se cobrar\u00e1 igualmente.':'He dejado de esperarlo, pero no he podido cancelarlo en el proveedor: si se procesa, se cobrar\u00e1.');break}
     case'pretrad':if(T.borrador&&S.confirm!=='pre:'+id){S.confirm='pre:'+id;render();break}S.confirm=null;iniciarPretrad(T,false);break;
@@ -2847,8 +2931,7 @@ document.addEventListener('click',async e=>{
       await mkCambiar(data);break}
     case'mkVolver':{const c=mkCfg(curDoc()),f=b.dataset.f.toLowerCase();const sk=String(c.skip||'').split('\n').filter(x=>x.trim()&&x.trim().toLowerCase()!==f).join('\n');S.drafts['mk-skip-'+curDoc().id]=sk;await mkCambiar({skip:sk});break}
     case'stop':S.run&&S.run.ctl.abort();break;
-    case'copiar':copiar(b.dataset.c==='solo'?T.origen.map((_,i)=>String(T.borrador?.[i]||'').replace(/[\r\n]+/g,' ')).join('\n'):bitexto(T,b.dataset.c),b);break;
-    case'bajar':bajar(`${fname(curDoc().nombre)}_${fname(etq(T))}${b.dataset.c==='rev'?'_revisada':''}.txt`,bitexto(T,b.dataset.c),T.id);break;
+    case'copiar':case'bajar':if(!pendPreguntar(a,T,b.dataset.c,b))sacarTexto(a,T,b.dataset.c,b);break;
     case'guardarRev':guardarRev(T);break;
     case'destilar':destilar(T);break;
     case'destilarVarias':destilarVarias(sinAprender());break;
@@ -2907,7 +2990,7 @@ document.addEventListener('click',async e=>{
     case'selGrp':S.sel=id;S.grpOpen=false;S.confirm=null;render();break;
     case'addSeg':S.addSeg=!S.addSeg;S.flash.addSeg='';render();break;
     case'addSegOk':b.disabled=true;await anadirSeg();break;
-    case'daEnviar':daEnviar(T);break;
+    case'daEnviar':if(!pendPreguntar(a,T,'',b))sacarTexto(a,T,'',b);break;
     case'daTraer':daTraer(T);break;
     case'daAj':{const v=b.dataset.v;if(v==='ping'){S.flash.da='';await daComprobar();break}if(v==='nombres'){b.disabled=true;await daNombres(true);break}if(v==='glos'){b.disabled=true;await daGlosario();break}if(v==='manual'){await daManual();break}
       if(v==='token'){const x=String(S.drafts['da-token-aj']||'').trim().toUpperCase();if(!/^[A-Z0-9]{4}-?[A-Z0-9]{4}-?[A-Z0-9]{4}$/.test(x)){S.flash.da='El c\u00f3digo tiene doce letras y n\u00fameros, como ABCD-EFGH-JKLM.';render();break}S.ajustes={...S.ajustes,daToken:x.replace(/^(.{4})-?(.{4})-?(.{4})$/,'$1-$2-$3')};delete S.drafts['da-token-aj'];try{await db.doc('config/ajustes').set(S.ajustes)}catch{}S.flash.da='C\u00f3digo guardado.';await daComprobar()}break}
@@ -2942,6 +3025,7 @@ function abrirDoc(id){
     unT=db.collection(`docs/${id}/tandas`).onSnapshot(s=>{
       S.tandas=s.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>a.n-b.n);
       if(S.tandas.some(t=>t.lote)&&lotesRevisar.doc!==id){lotesRevisar.doc=id;setTimeout(()=>lotesRevisar(false),500)}
+      if(S.pendDoc!==id&&S.tandas.length){S.pendDoc=id;setTimeout(()=>resyncBorradores().then(()=>render()).catch(()=>{}),400)}
       if(!S.sel||!S.tandas.find(t=>t.id===S.sel))S.sel=(S.tandas.find(t=>!t.modelo&&!t.revisada)||S.tandas.filter(t=>!t.modelo).pop()||S.tandas[S.tandas.length-1]||{}).id||null;
       render();
     },e=>{S.flash.doc=dbErr(e);render()});
