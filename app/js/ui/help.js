@@ -95,7 +95,8 @@ const T = {
     ['**Desenmascarar**: pulse una etiqueta en el texto de la tanda y elija \u00abNo enmascarar\u00bb. Lo desenmascarado queda en \u00abNo se enmascaran\u00bb, con \u00abvolver a enmascarar\u00bb.',
       '**Enmascarar algo m\u00e1s**: selecci\u00f3nelo con el rat\u00f3n en el texto.',
       'Lo que escribe se guarda solo, pasa a su glosario de etiquetas y se aplica a las pretraducciones que a\u00fan no ha revisado (sin IA).',
-      'Al guardar su revisi\u00f3n, Pretraducir aprende las formas espa\u00f1olas que puso a los nombres (tambi\u00e9n a los que estaban por decidir) y las aplica igual; puede deshacerlo.'] ] },
+      'Al guardar su revisi\u00f3n, Pretraducir aprende las formas espa\u00f1olas que puso a los nombres (tambi\u00e9n a los que estaban por decidir) y las aplica igual; puede deshacerlo.',
+      '**Sin pretraducir**: si traduce una tanda usted mismo, p\u00e9guela en \u00abTu traducci\u00f3n\u00bb. Pretraducir lee en ella, sin IA, la forma espa\u00f1ola de cada nombre etiquetado y la deja en la tabla **por confirmar**.'] ] },
   'pretrad-review': { t: 'Revisar en UMBRA', b: [
     'Abre el documento en UMBRA como un proyecto de revisi\u00f3n: el original y, de cada segmento, su versi\u00f3n m\u00e1s reciente (la revisada o, si no, la pretraducci\u00f3n). No se env\u00eda nada a la IA.',
     ['El proyecto nuevo empieza enmascarado, como todos: pase por Enmascarar y luego por Revisar.',

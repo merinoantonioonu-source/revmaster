@@ -1118,15 +1118,16 @@ function vTanda(t){
   const enRev=S.mkRev&&S.mkRev.tid===t.id;
   let h=paso(1,enRev?'':c1,'Pretraducci\u00f3n',enRev?'Revisando el enmascaramiento':t.borrador?(falt?`Faltan ${falt} segmentos`:'Hecha'):'Pendiente',enRev?'':a1,enRev?vEtiquetas(t):b1);
   // paso 2
-  const c2=!t.borrador?'fut':t.revisada?'done':'';
+  const c2=t.revisada?'done':!t.borrador&&t.lote?'fut':'';
   const b2=`${t.revisada?`<p class="note" style="margin-top:0">Revisi\u00f3n guardada: cambiaste ${nCambios} de ${t.origen.length} segmentos. Ya cuenta como modelo para las tandas siguientes.</p><details class="box"><summary>Pegar otra versi\u00f3n de tu revisi\u00f3n</summary><div>`:'<p class="note" style="margin-top:0">Pega aqu\u00ed tu versi\u00f3n revisada en DeepL: el bitexto (original TAB traducci\u00f3n) o solo la columna en espa\u00f1ol, una l\u00ednea por segmento. Al guardarla pasa a formar parte del modelo de este documento, sin gastar tokens.</p>'}
    ${S.ajustes.daToken?`<div class="tools"><button class="sm" data-act="daTraer" data-id="${esc(t.id)}"${daPuede('pull')&&!busy?'':` disabled title="${esc(daPorque('pull'))}"`}>Traer mi revisi\u00f3n de DeepL Assistant</button><span class="note">${daPuede('pull')?'DeepL Assistant guarda tu revisi\u00f3n cuando copias la traducci\u00f3n en DeepL.':esc(daPorque('pull'))}</span></div>`:''}
    <textarea rows="7" data-draft="rev-${esc(t.id)}" aria-label="Revisi\u00f3n de ${esc(etq(t))}" placeholder="Pega aqu\u00ed tu versi\u00f3n revisada\u2026"></textarea>
    <div class="row" style="margin-top:8px"><button class="pri" data-act="guardarRev" data-id="${esc(t.id)}"${busy?' disabled':''}>Guardar revisi\u00f3n</button></div>${t.revisada?'</div></details>':''}`;
   const b2x=()=>b2+(S.etqAviso&&S.etqAviso.tid===t.id?b2b:'');
   const av=S.etqAviso&&S.etqAviso.tid===t.id?S.etqAviso:null;
-  const b2b=av?`<div class="msg ok" style="margin-top:8px"><strong>De tu revisi\u00f3n he aprendido ${av.hechos.length} forma${av.hechos.length===1?'':'s'} espa\u00f1ola${av.hechos.length===1?'':'s'} de etiquetas</strong>${av.hechos.length?' (con su art\u00edculo, g\u00e9nero y n\u00famero), ya aplicadas a todo el documento y guardadas en tu glosario de etiquetas:<br>'+av.hechos.map(x=>'\u2022 '+esc(x)).join('<br>'):'.'}${av.dudas.length?`<br><span class="note">No lo tengo claro en: ${av.dudas.map(esc).join('; ')}. Corr\u00edgelas t\u00fa en la lista de etiquetas.</span>`:''}<div class="row" style="margin-top:6px">${S.etqDeshacer?'<button class="sm" data-act="etqAviso" data-v="deshacer">Deshacer</button>':''}<button class="sm ghost" data-act="etqAviso">Entendido</button></div>${mkFixBar()}</div>`:'';
-  h+=paso(2,c2,'Tu revisi\u00f3n',!t.borrador?'Primero, pretraduce la tanda':t.revisada?`${nCambios} cambios`:'Pendiente',t.revisada?`<button class="sm" data-act="copiar" data-id="${esc(t.id)}" data-c="rev">Copiar revisi\u00f3n</button>`:'',b2x());
+  const b2p=av&&av.prop&&av.prop.length?`<div class="msg" style="margin-top:8px"><strong>En tu traducci\u00f3n he encontrado ${av.prop.length===1?'la forma espa\u00f1ola de 1 etiqueta':`las formas espa\u00f1olas de ${av.prop.length} etiquetas`}</strong> (sin IA). Quedan por confirmar en la tabla de etiquetas:<br>${av.prop.map(x=>'\u2022 '+esc(x.tag+' '+x.orig+' \u2192 '+x.v)).join('<br>')}<div class="row" style="margin-top:6px"><button class="sm pri" data-act="revEtq" data-v="doc">Confirmarlas en la tabla</button><button class="sm ghost" data-act="etqAviso">Entendido</button></div></div>`:'';
+  const b2b=!av||!av.hechos.length&&!av.dudas.length?b2p:b2p+`<div class="msg ok" style="margin-top:8px"><strong>De tu revisi\u00f3n he aprendido ${av.hechos.length} forma${av.hechos.length===1?'':'s'} espa\u00f1ola${av.hechos.length===1?'':'s'} de etiquetas</strong>${av.hechos.length?' (con su art\u00edculo, g\u00e9nero y n\u00famero), ya aplicadas a todo el documento y guardadas en tu glosario de etiquetas:<br>'+av.hechos.map(x=>'\u2022 '+esc(x)).join('<br>'):'.'}${av.dudas.length?`<br><span class="note">No lo tengo claro en: ${av.dudas.map(esc).join('; ')}. Corr\u00edgelas t\u00fa en la lista de etiquetas.</span>`:''}<div class="row" style="margin-top:6px">${S.etqDeshacer?'<button class="sm" data-act="etqAviso" data-v="deshacer">Deshacer</button>':''}<button class="sm ghost" data-act="etqAviso">Entendido</button></div>${mkFixBar()}</div>`;
+  h+=paso(2,c2,t.borrador?'Tu revisi\u00f3n':'Tu traducci\u00f3n',t.revisada?(t.borrador?`${nCambios} cambios`:'Guardada'):!t.borrador?'Si la traduces sin pretraducir, p\u00e9gala aqu\u00ed':'Pendiente',t.revisada?`<button class="sm" data-act="copiar" data-id="${esc(t.id)}" data-c="rev">Copiar revisi\u00f3n</button>`:'',b2x());
   // paso 3
   const c3=!t.revisada?'fut':(t.estado==='destilada'&&!pend.length)?'done':'';
   const b3=`${runLine(t.id)}${t.resumen?`<div class="notas">${esc(t.resumen)}</div>${vio(t)}`:(t.estado==='destilada'?'':'<p class="note" style="margin-top:0">Opcional. La IA compara tu revisi\u00f3n con su borrador y te propone normas y t\u00e9rminos para el manual. Gasta tokens; tu revisi\u00f3n ya est\u00e1 guardada como modelo aunque no lo hagas.</p>')}
@@ -2231,6 +2232,7 @@ async function guardarRev(t){
   delete S.drafts['rev-'+t.id];
   flash(t.id,'Revisi\u00f3n guardada: ya cuenta como modelo para las tandas siguientes.'+(medida?' '+medTxt(medida)+'.':''));
   if(mkCfg(curDoc()).on&&t.borrador)try{await etqDeRevision(t,rev)}catch(e){}
+  if(mkCfg(curDoc()).on)try{await etqDeTraduccion(t,rev)}catch(e){}
 }
 /* Lo seleccionado en la revisi\u00f3n del enmascaramiento, como texto del original de ESA frase: las etiquetas que
    abarque (tambi\u00e9n si solo coge un trozo de una) se cambian por lo que tapan all\u00ed. \u00abeastern {PAIS1}\u00bb \u2192 \u00abeastern Ruritania\u00bb. */
@@ -2330,6 +2332,62 @@ async function etqDeRevision(t,rev){
   S.etqDeshacer={doc:S.docId,over:c0.over||[],gram:c0.gram||[],glos:{...(S.glosEtq||{})},glosG:{...(S.glosGram||{})}};
   if(hechos.length){S.glosGram=gg;mkFixDe(fix);await mkCambiar({over});await glosGuardar(gl);try{await db.doc('config/glosEtq').set({o:glosO(),e:S.glosEtq||{},g:gg,fecha:Date.now()})}catch{}}
   S.etqAviso={tid:t.id,hechos,dudas};S.forceRender=true;render();
+}
+/* ---------- The Spanish of the tags, read from your translation (no AI, no draft needed) ----------
+   Each segment of the original is masked; its translation too, with what is already known. A name of the original that
+   the masked translation does not show (\u00abmissing\u00bb) and a run of capitalised words of the translation that is not a
+   tag: when a segment has exactly one of each, that run is its Spanish form. Counted over the batch, the most frequent
+   form wins; a tie is left alone. Never applied as decided: each form goes to the tag table \u00abpor confirmar\u00bb. */
+const NO_ETQ=['NUM','FECHA','SIMB','URL','PER'];
+/* Words that open a Spanish sentence without being a name, and capitalised phrases of the UN that are not the name looked for. */
+const ES_INICIO=new Set('El La Los Las Lo Un Una Unos Unas En Por Para Con Desde Durante Seg\u00fan Sin Sobre Entre Tras Ante Hasta Adem\u00e1s Asimismo Tambi\u00e9n No Si Cuando Donde Que Como Este Esta Estos Estas Ese Esa Esos Esas Su Sus Nuestro Nuestra Nuestros Nuestras Mi Mis Al Del Y E O Pero Sin Embargo Hoy Ayer'.split(' '));
+const ES_FRASES=new Set(['estados miembros','estado miembro','naciones unidas','asamblea general','consejo de seguridad','secretario general','secretaria general','estados partes','estado parte','sr','sra','sr.','sra.']);
+function nombresEs(m){
+  // m: the translation masked; tags are not words. Runs of capitalised words, with Spanish connectors between them.
+  const T=[...String(m).matchAll(/\{[^}]+\}|[\p{L}\p{M}\p{N}\u2019'\-]+|[^\s]/gu)].map(x=>({w:x[0],i:x.index,f:x.index+x[0].length}));
+  const out=[];let k=0;
+  while(k<T.length){
+    if(!/^\p{Lu}/u.test(T[k].w)){k++;continue}
+    let e=k+1;while(e<T.length&&(/^\p{Lu}/u.test(T[e].w)||(ES_CONN.has(T[e].w.toLowerCase())&&T.slice(e+1,e+3).some(x=>/^\p{Lu}/u.test(x.w)))))e++;
+    let run=T.slice(k,e);while(run.length&&ES_CONN.has(run[run.length-1].w.toLowerCase()))run.pop();
+    const ini=k;k=e;
+    // the start of a sentence or a common word is not a name: drop it from the front
+    let art='';while(run.length&&(ES_INICIO.has(run[0].w)||ES_CONN.has(run[0].w.toLowerCase()))){if(/^(el|la|los|las)$/i.test(run[0].w))art=run[0].w.toLowerCase();run=run.slice(1)}
+    if(!run.length||!run.some(x=>/\p{L}{3,}/u.test(x.w))||ES_FRASES.has(run.map(x=>x.w).join(' ').toLowerCase()))continue;
+    if(!art&&ini>0&&/^(el|la|los|las)$/i.test(T[ini-1].w))art=T[ini-1].w.toLowerCase();
+    out.push({es:String(m).slice(run[0].i,run[run.length-1].f),art});
+  }
+  return out;
+}
+async function etqDeTraduccion(t,rev){
+  const M=await getMasker(true);if(!M)return;
+  const c=mkCfg(curDoc()),L=M.list(),byTag=new Map(L.map(e=>[e.tag,e]));
+  const cand=new Map();
+  t.origen.forEach((o,i)=>{
+    const r=String(rev[i]||'').trim();if(!o||!r)return;
+    const src=new Set((M.mask(o,'en').match(Masker.tagRe())||[]).map(x=>Masker.tagBase(x)));
+    const mr=M.mask(r,'es'),tgt=new Set((mr.match(Masker.tagRe())||[]).map(x=>Masker.tagBase(x)));
+    const falta=[...src].filter(x=>!tgt.has(x)).map(x=>byTag.get(x)).filter(e=>e&&!NO_ETQ.includes(e.cat));
+    if(falta.length!==1)return;
+    // Candidates: runs of capitalised words left in the translation, and names the masker found only in Spanish
+    // (a tag of the translation with no counterpart in this original).
+    const N=nombresEs(mr.replace(Masker.tagRe(),(x)=>{const b=Masker.tagBase(x),e=byTag.get(b);return e&&!src.has(b)&&!NO_ETQ.includes(e.cat)&&e.soloEs?M.unmask(x,'es'):x}));
+    if(N.length!==1)return;
+    const e=falta[0],es=N[0].es;
+    if(es.toLowerCase()===String(e.es||'').toLowerCase()||es.toLowerCase()===String(e.orig||'').toLowerCase())return;
+    const x=cand.get(e.tag)||{e,es:{},art:{}};x.es[es]=(x.es[es]||0)+1;x.art[N[0].art||'-']=(x.art[N[0].art||'-']||0)+1;cand.set(e.tag,x);
+  });
+  const nuevos=[],prop=[];
+  for(const x of cand.values()){
+    if(origenEtq(x.e,c).src==='t\u00fa')continue;   // a form you wrote yourself is not changed from here
+    const L2=Object.entries(x.es).sort((a,b)=>b[1]-a[1]);if(L2.length>1&&L2[0][1]===L2[1][1])continue;
+    const A=Object.entries(x.art).sort((a,b)=>b[1]-a[1])[0][0],v=(A!=='-'?A+' ':'')+L2[0][0];
+    for(const f of x.e.forms.map(f=>f.toLowerCase()))nuevos.push({f,v,src:'tu traducci\u00f3n de '+etq(t),baja:true});
+    prop.push({tag:x.e.tag,orig:x.e.orig,v});
+  }
+  if(!nuevos.length)return;
+  await guardarAuto(nuevos);
+  S.etqAviso={...(S.etqAviso&&S.etqAviso.tid===t.id?S.etqAviso:{tid:t.id,hechos:[],dudas:[]}),prop};S.forceRender=true;render();
 }
 async function etqDeshacer(){
   const u=S.etqDeshacer;S.etqDeshacer=null;S.etqAviso=null;if(!u||u.doc!==S.docId)return render();
