@@ -83,7 +83,7 @@ const T = {
       '**Aprender con**: el que compara su revisi\u00f3n con la pretraducci\u00f3n y redacta normas; tambi\u00e9n consolida normas y corrige avisos.',
       '**Traducir nombres con**: el que propone la forma espa\u00f1ola de los nombres sin propuesta.',
       'Sin modelo propio, cada tarea usa el general de Ajustes \u203a Proveedores y modelos. Los proveedores y las claves son los de UMBRA.',
-      '**Esfuerzo**: cu\u00e1nto razona el modelo (se cobra como salida). **Contexto econ\u00f3mico**: solo lo relevante para la tanda. **Env\u00edo diferido**: la mitad de precio, pero tarda (hasta 24 horas); Pretraducir lo recoge sola mientras est\u00e1 abierta.'] ] },
+      '**Esfuerzo**: cu\u00e1nto razona el modelo (se cobra como salida). **Contexto econ\u00f3mico**: solo lo relevante para la tanda. **Env\u00edo diferido**: la mitad de precio, pero tarda (hasta 24 horas); Pretraducir lo recoge sola mientras est\u00e1 abierta. Con Claude no se puede desde el navegador (su API de lotes no acepta llamadas de una p\u00e1gina web): se env\u00eda de forma inmediata.'] ] },
   'pretrad-pend': { t: 'T\u00e9rminos sin traducir', b: [
     'Un nombre \u00abPor decidir\u00bb (sin forma espa\u00f1ola en la tabla de etiquetas) vuelve en la pretraducci\u00f3n tal como est\u00e1 en el original. Se marca en \u00e1mbar; al pasar el rat\u00f3n se ve su etiqueta.',
     ['**Aviso de la tanda**: cu\u00e1ntos t\u00e9rminos quedan sin traducir; cada nombre lleva a su fila en la tabla de etiquetas.',

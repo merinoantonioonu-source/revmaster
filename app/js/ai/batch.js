@@ -23,7 +23,9 @@ const H = _http;
 export function batchKind(profile) {
   const p = profile || {};
   if (p.adapter === 'gemini') return 'gemini';
-  if (p.adapter === 'anthropic') return 'anthropic';
+  // Anthropic's Message Batches do not answer calls made from a web page (no CORS on /v1/messages/batches,
+  // checked 2026-12-10: the preflight fails), unlike /v1/messages: only through a relay of one's own.
+  if (p.adapter === 'anthropic') return /(^|\/\/)api\.anthropic\.com/i.test(H.base(p)) ? null : 'anthropic';
   if (p.adapter === 'mistral') return 'mistral';
   if (p.adapter === 'openai-compatible' && (p.batch === true || /(^|\/\/)api\.openai\.com/.test(p.baseUrl || ''))) return 'openai';
   return null;
