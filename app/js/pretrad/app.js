@@ -66,7 +66,7 @@ async function refreshAI(){
 const nomIA=m=>{const i=S.aiInfo[m]||{};return !i.ok?'sin proveedor':i.label&&i.label!==i.providerName?`${i.label} (${i.providerName})`:(i.label||i.providerName)};
 function vAjustes(){
   const fila=(m,tit)=>`<label class="field" style="margin:0"><span>${tit}</span><button class="sm" data-act="pickModel" data-v="${m}" title="Cambiar el proveedor y el modelo (se guarda en UMBRA \u203a Ajustes \u203a M\u00f3dulos)">${esc(nomIA(m))} \u25be</button></label>`;
-  return`${fila('pretrad','Pretraducir con')}${fila('pretradLearn','Aprender con')}${fila('pretradNames','Traducir nombres con')}<label class="field" style="margin:0"><span>Esfuerzo</span><select id="aj-esf">${ESFUERZOS.map(([k,l])=>`<option value="${k}"${S.ajustes.esfuerzo===k?' selected':''}>${l}</option>`).join('')}</select></label><label class="field" style="margin:0"><span>Contexto</span><select id="aj-ctx" title="Cu\u00e1nto material de referencia se env\u00eda en cada tanda"><option value="eco"${ECO()?' selected':''}>Econ\u00f3mico \u00b7 solo lo relevante para la tanda</option><option value="full"${ECO()?'':' selected'}${aiTools()?'':' disabled'}>Completo \u00b7 todo, con b\u00fasquedas de la IA${aiTools()?'':' (solo con Claude)'}</option></select></label><label class="field" style="margin:0"><span>Notas de la pretraducci\u00f3n</span><select id="aj-notas" title="Las notas son buena parte de la salida, que cuesta varias veces m\u00e1s que la entrada">${Object.entries(NOTAS_TXT).map(([k,l])=>`<option value="${k}"${(S.ajustes.notas||'breves')===k?' selected':''}>${l}${k==='breves'?' \u00b7 6 vi\u00f1etas como mucho':k==='ninguna'?' \u00b7 m\u00e1s barato':''}</option>`).join('')}</select></label><label class="field" style="margin:0"><span>Env\u00edo</span><select id="aj-env"${aiDefer()?'':' disabled title="El proveedor de Pretraducir no admite env\u00edos diferidos desde el navegador (Claude no los acepta desde una p\u00e1gina web): se env\u00eda de forma inmediata"'}><option value="inmediato"${S.ajustes.envio!=='diferido'?' selected':''}>Inmediato</option><option value="diferido"${S.ajustes.envio==='diferido'?' selected':''}>Diferido \u00b7 \u221250 %, tarda m\u00e1s</option></select></label>`;
+  return`${fila('pretrad','Pretraducir con')}${fila('pretradLearn','Aprender con')}${fila('pretradNames','Traducir nombres con')}<label class="field" style="margin:0"><span>Esfuerzo</span><select id="aj-esf">${ESFUERZOS.map(([k,l])=>`<option value="${k}"${S.ajustes.esfuerzo===k?' selected':''}>${l}</option>`).join('')}</select></label><label class="field" style="margin:0"><span>Contexto</span><select id="aj-ctx" title="Cu\u00e1nto material de referencia se env\u00eda en cada tanda"><option value="eco"${ECO()?' selected':''}>Econ\u00f3mico \u00b7 solo lo relevante para la tanda</option><option value="full"${ECO()?'':' selected'}${aiTools()?'':' disabled'}>Completo \u00b7 todo, con b\u00fasquedas de la IA${aiTools()?'':' (solo con Claude)'}</option></select></label><label class="field" style="margin:0"><span>Notas de la pretraducci\u00f3n</span><select id="aj-notas" title="Las notas son buena parte de la salida, que cuesta varias veces m\u00e1s que la entrada">${Object.entries(NOTAS_TXT).map(([k,l])=>`<option value="${k}"${(S.ajustes.notas||'breves')===k?' selected':''}>${l}${k==='breves'?' \u00b7 6 vi\u00f1etas como mucho':k==='ninguna'?' \u00b7 m\u00e1s barato':''}</option>`).join('')}</select></label><label class="field" style="margin:0"><span>Env\u00edo</span><select id="aj-env"${aiDefer()?'':' disabled title="El proveedor de Pretraducir no admite env\u00edos diferidos desde el navegador (Claude no los acepta desde una p\u00e1gina web): se env\u00eda de forma inmediata"'}><option value="inmediato"${S.ajustes.envio!=='diferido'?' selected':''}>Inmediato</option><option value="diferido"${S.ajustes.envio==='diferido'?' selected':''}>Diferido \u00b7 \u221250 %, tarda m\u00e1s</option></select></label>${(S.ajustes.silencio||[]).length?`<p class="note" style="flex-basis:100%;margin:4px 0 0">Avisos autom\u00e1ticos que no se comprueban: ${S.ajustes.silencio.map(k=>esc(CONTROLES[k])).join(', ')}. <button class="ghost sm" data-act="silenciar" data-v="">Volver a comprobarlo todo</button></p>`:''}`;
 }
 /* ---------- Env\u00edo diferido (\u221250 %): UMBRA's deferred batches, through the gateway ---------- */
 /* Returns null while it is queued; when it has ended, { text, stop, usage, model } or { error }. */
@@ -1114,7 +1114,7 @@ function tabla(t,cols){
     return`<tr class="${chg?'chg':''}${t.borrador&&!b&&!t.modelo?' miss':''}${av.length?' av':''}"><td class="num">${t.ini+i}</td><td>${esc(o)}</td>${cols.includes('bor')?`<td class="bor">${b?bordHtml(t,i,b):'<em>(falta)</em>'}${marca}</td>`:''}${cols.includes('rev')?`<td class="rev">${esc(r)}</td>`:''}</tr>`;
   }).join('');
   const nA=AV?AV.flat().length:0,nS=AV?AV.filter(a=>a.length).length:0;
-  const cab=AV&&!t.modelo?`<div class="tools ctl"><span>${nA?`<b>Control:</b> ${nA} aviso${nA>1?'s':''} en ${nS} segmento${nS>1?'s':''}`:'<b>Control:</b> sin avisos'}${(S.ajustes.silencio||[]).length?` <span class="note">(sin comprobar: ${S.ajustes.silencio.map(k=>CONTROLES[k]).join(', ')} <button class="ghost sm" data-act="silenciar" data-v="">volver a comprobarlo todo</button>)</span>`:''}</span>${nA?`<label style="margin:0;font-weight:400;display:flex;gap:6px;align-items:center"><input type="checkbox" data-soloav="${esc(t.id)}"${solo?' checked':''}> Solo con avisos</label>${t.revisada?'':`<button class="sm" data-act="corregirAv" data-id="${esc(t.id)}"${S.run||!sample?' disabled':''} title="Env\u00eda solo esos segmentos y sus avisos; gasta tokens">Pedir a la IA que corrija solo los segmentos con avisos</button>`}`:''}</div>`:'';
+  const cab=AV&&!t.modelo&&nA?`<div class="tools ctl"><span><b>\u26a0 ${nA} aviso${nA>1?'s':''}</b> en ${nS} segmento${nS>1?'s':''} <span class="note">(comprobaci\u00f3n autom\u00e1tica, sin IA)</span></span>${nA?`<label style="margin:0;font-weight:400;display:flex;gap:6px;align-items:center"><input type="checkbox" data-soloav="${esc(t.id)}"${solo?' checked':''}> Solo con avisos</label>${t.revisada?'':`<button class="sm" data-act="corregirAv" data-id="${esc(t.id)}"${S.run||!sample?' disabled':''} title="Env\u00eda solo esos segmentos y sus avisos; gasta tokens">Pedir a la IA que corrija solo los segmentos con avisos</button>`}`:''}</div>`:'';
   return`${cab}<div class="scroll"><table class="bt stack"><thead><tr><th>N\u00ba</th><th>Original</th>${cols.includes('bor')?'<th>Pretraducci\u00f3n</th>':''}${cols.includes('rev')?`<th>${t.modelo?'Tu traducci\u00f3n':'Tu revisi\u00f3n'}</th>`:''}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
@@ -1166,9 +1166,10 @@ function vTanda(t){
   const e1=t.borrador?(falt?`Faltan ${falt}`:'Hecha'):t.lote?'En cola':'Pendiente';
   // paso 2
   const c2=t.revisada?'done':!t.borrador&&t.lote?'fut':'';
-  const b2=`${t.revisada?`<p class="note" style="margin-top:0">Revisi\u00f3n guardada: cambiaste ${nCambios} de ${t.origen.length} segmentos. Ya cuenta como modelo para las tandas siguientes.</p><details class="box"><summary>Pegar otra versi\u00f3n de tu revisi\u00f3n</summary><div>`:'<p class="note" style="margin-top:0">Pega aqu\u00ed tu versi\u00f3n revisada en DeepL: el bitexto (original TAB traducci\u00f3n) o solo la columna en espa\u00f1ol, una l\u00ednea por segmento. Al guardarla pasa a formar parte del modelo de este documento, sin gastar tokens.</p>'}
+  const b2=`${t.revisada?`<p class="note" style="margin-top:0">Revisi\u00f3n guardada: cambiaste ${nCambios} de ${t.origen.length} segmentos. Ya cuenta como modelo para las tandas siguientes.</p><details class="box"${S.flash['rev:'+t.id]?' open':''}><summary>Pegar otra versi\u00f3n de tu revisi\u00f3n</summary><div>`:'<p class="note" style="margin-top:0">Pega aqu\u00ed tu versi\u00f3n revisada en DeepL: el bitexto (original TAB traducci\u00f3n) o solo la columna en espa\u00f1ol, una l\u00ednea por segmento. Al guardarla pasa a formar parte del modelo de este documento, sin gastar tokens.</p>'}
    ${S.ajustes.daToken?`<div class="tools"><button class="sm" data-act="daTraer" data-id="${esc(t.id)}"${daPuede('pull')&&!busy?'':` disabled title="${esc(daPorque('pull'))}"`}>Traer mi revisi\u00f3n de DeepL Assistant</button><span class="note">${daPuede('pull')?'DeepL Assistant guarda tu revisi\u00f3n cuando copias la traducci\u00f3n en DeepL.':esc(daPorque('pull'))}</span></div>`:''}
    <textarea rows="7" data-draft="rev-${esc(t.id)}" aria-label="Revisi\u00f3n de ${esc(etq(t))}" placeholder="Pega aqu\u00ed tu versi\u00f3n revisada\u2026"></textarea>
+   ${S.flash['rev:'+t.id]?`<div class="msg err" style="margin:8px 0 0">${esc(S.flash['rev:'+t.id])}</div>`:''}
    <div class="row" style="margin-top:8px"><button class="pri" data-act="guardarRev" data-id="${esc(t.id)}"${busy?' disabled':''}>Guardar revisi\u00f3n</button></div>${t.revisada?'</div></details>':''}`;
   const b2x=()=>b2+(S.etqAviso&&S.etqAviso.tid===t.id?b2b:'');
   const av=S.etqAviso&&S.etqAviso.tid===t.id?S.etqAviso:null;
@@ -1186,7 +1187,7 @@ function vTanda(t){
   // The three steps of a batch are tabs: the one that comes next is open; what each holds is as before.
   const cur=+((S.tabT||{})[t.id])||(!t.borrador?(t.existente||S.adp===t.id||t.lote?1:1):!t.revisada?1:t.estado==='revisada'?3:3);
   const TT=[[1,'Pretraducci\u00f3n',e1,c1],[2,t.borrador?'Tu revisi\u00f3n':'Tu traducci\u00f3n',e2,c2],[3,'Aprender',e3,c3]];
-  const cuerpo=enRev?vEtiquetas(t):cur===2?(c2==='fut'?'<p class="note">Primero, espera a que llegue la pretraducci\u00f3n.</p>':b2x()):cur===3?(c3==='fut'?'<p class="note">Despu\u00e9s de guardar tu revisi\u00f3n: la IA la compara con su borrador y te propone normas y t\u00e9rminos (opcional, con IA).</p>':a3+b3):b1;
+  const cuerpo=enRev?vEtiquetas(t):cur===2?(c2==='fut'?'<p class="note">Primero, espera a que llegue la pretraducci\u00f3n.</p>':b2x()):cur===3?(c3==='fut'?`<div class="futmsg"><b>Primero guarda tu revisi\u00f3n.</b> Despu\u00e9s, la IA la compara con su borrador y te propone normas y t\u00e9rminos para el manual (opcional, gasta tokens). <button class="sm pri" data-act="tabT" data-id="${esc(t.id)}" data-v="2">Ir a Tu revisi\u00f3n</button></div>`:a3+b3):b1;
   const tabsT=enRev?'':`<div class="ttabs" role="tablist">${TT.map(([n,l,e,c])=>`<button class="ttab${cur===n?' on':''}${c==='done'?' done':''}${c==='fut'?' fut':''}" role="tab" aria-selected="${cur===n}" data-act="tabT" data-id="${esc(t.id)}" data-v="${n}"><span class="tn">${c==='done'?'\u2713':n}</span>${l}<small>${esc(e)}</small></button>`).join('')}</div>`;
   return`<section class="tanda">${head}${estadoEnvio(t)}${fl}${tabsT}<div class="tbody">${cuerpo}</div>${foot}</section>`;
 }
@@ -2326,19 +2327,39 @@ async function pretraducir0(t,soloFaltan,op={}){
 
 /* ---------- Revisi\u00f3n y aprendizaje ---------- */
 async function guardarRev(t){
-  const txt=String(S.drafts['rev-'+t.id]||'').replace(/\r/g,'').replace(/\n+$/,'');
-  if(!txt.trim())return flash(t.id,'Pega primero tu versi\u00f3n revisada.');
-  const lines=txt.split('\n');
-  if(lines.length!==t.origen.length)return flash(t.id,`Tu revisi\u00f3n tiene ${lines.length} l\u00edneas y la tanda ${t.origen.length}. Comprueba que no falte ni sobre ninguna.`);
-  if(lines.filter(l=>l.includes('\t')).length>lines.length/2){
-    const nz=x=>norm(x).replace(/[^a-z0-9]+/g,'');
+  const K='rev:'+t.id;S.flash[K]='';
+  let txt=String(S.drafts['rev-'+t.id]||'').replace(/\r/g,'').replace(/\n+$/,'');
+  if(!txt.trim())return flash(K,'Pega primero tu versi\u00f3n revisada.');
+  let lines=txt.split('\n');
+  const nz=x=>norm(x).replace(/[^a-z0-9]+/g,''),N=t.origen.length,bitx=lines.filter(l=>l.includes('\t')).length>lines.length/2;
+  if(lines.length!==N&&bitx){
+    // A bitext is aligned by its original: what is missing or left over is named.
+    const idx=new Map();t.origen.forEach((o,i)=>{const k=nz(o);if(!idx.has(k))idx.set(k,i)});
+    const rv=t.origen.map(()=>null),sobran=[];
+    for(const l of lines){const k=l.indexOf('\t'),i=k<0?undefined:idx.get(nz(l.slice(0,k)));if(i==null||rv[i]!=null){if(l.trim())sobran.push(l);continue}rv[i]=l.slice(k+1).split('\t')[0].trim()}
+    const faltan=rv.map((x,i)=>x==null?t.ini+i:0).filter(Boolean),lista=L=>L.slice(0,10).join(', ')+(L.length>10?'\u2026':'');
+    if(sobran.length>lines.length*0.2)return flash(K,`El original de tu bitexto no coincide con esta tanda en ${sobran.length} de ${lines.length} l\u00edneas: parece la revisi\u00f3n de otra tanda.`);
+    if(faltan.length&&!t.borrador)return flash(K,`Tu bitexto tiene ${lines.length} l\u00edneas y la tanda ${N}. Alineado por el original, ${faltan.length===1?'falta el segmento':'faltan los segmentos'} ${lista(faltan)}: a\u00f1\u00e1delos y vuelve a guardar.`);
+    if((faltan.length||sobran.length)&&S.confirm!=='revf:'+t.id){S.confirm='revf:'+t.id;return flash(K,`Tu bitexto tiene ${lines.length} l\u00edneas y la tanda ${N}. Lo he alineado por el original${faltan.length?`: ${faltan.length===1?'falta el segmento':'faltan los segmentos'} ${lista(faltan)}, que se guardar${faltan.length===1?'\u00e1':'\u00e1n'} con la pretraducci\u00f3n`:''}${sobran.length?`${faltan.length?' y':':'} ${sobran.length===1?'sobra 1 l\u00ednea':'sobran '+sobran.length+' l\u00edneas'} que no es de esta tanda`:''}. Pulsa otra vez \u00abGuardar revisi\u00f3n\u00bb para guardarla as\u00ed.`)}
+    lines=t.origen.map((o,i)=>o+'\t'+(rv[i]??String(t.borrador[i]||'')));S.confirm=null;
+  }
+  if(lines.length!==N){
+    // Only the Spanish: where it goes out of step, by comparing each line with the draft.
+    let donde='';
+    if(t.borrador){const W=x=>new Set(norm(x).match(/[a-z0-9\u00f1]{3,}/g)||[]),sim=(a,b)=>{const A=W(a),B=W(b||'');if(!A.size||!B.size)return 0;let c=0;for(const w of A)if(B.has(w))c++;return c/Math.max(A.size,B.size)};
+      for(let i=0;i<Math.min(lines.length,N);i++){if(sim(lines[i],t.borrador[i])>=0.35)continue;const sig=sim(lines[i],t.borrador[i+1]),ant=i?sim(lines[i],t.borrador[i-1]):0;
+        if(sig>=0.35){donde=` Se descuadra en el segmento ${t.ini+i}: parece que falta su l\u00ednea (la l\u00ednea ${i+1} se parece al segmento ${t.ini+i+1}).`;break}
+        if(ant>=0.35){donde=` Se descuadra en el segmento ${t.ini+i}: la l\u00ednea ${i+1} se parece al segmento anterior (\u00bfrepetida o partida en dos?).`;break}}}
+    return flash(K,`Tu revisi\u00f3n tiene ${lines.length} l\u00edneas y la tanda ${N}.${donde||' Comprueba que no falte ni sobre ninguna.'} Si pegas el bitexto (original TAB traducci\u00f3n), lo alineo yo por el original.`);
+  }
+  if(bitx){
     const mal=lines.map((l,i)=>l.includes('\t')&&nz(l.split('\t')[0])!==nz(t.origen[i])?t.ini+i:0).filter(Boolean);
-    if(mal.length&&S.confirm!=='rev:'+t.id){S.confirm='rev:'+t.id;return flash(t.id,mal.length>lines.length*0.2?`El original de tu bitexto no coincide con esta tanda en ${mal.length} de ${lines.length} segmentos (el primero, el ${mal[0]}). Parece la revisi\u00f3n de otra tanda. Si est\u00e1s seguro, pulsa otra vez \u00abGuardar revisi\u00f3n\u00bb para guardarla igualmente.`:`El original no coincide en ${mal.length===1?'el segmento':'los segmentos'} ${mal.slice(0,8).join(', ')}. Compru\u00e9balo; si es correcto, pulsa otra vez \u00abGuardar revisi\u00f3n\u00bb.`)}
+    if(mal.length&&S.confirm!=='rev:'+t.id){S.confirm='rev:'+t.id;return flash(K,mal.length>lines.length*0.2?`El original de tu bitexto no coincide con esta tanda en ${mal.length} de ${lines.length} segmentos (el primero, el ${mal[0]}). Parece la revisi\u00f3n de otra tanda. Si est\u00e1s seguro, pulsa otra vez \u00abGuardar revisi\u00f3n\u00bb para guardarla igualmente.`:`El original no coincide en ${mal.length===1?'el segmento':'los segmentos'} ${mal.slice(0,8).join(', ')}. Compru\u00e9balo; si es correcto, pulsa otra vez \u00abGuardar revisi\u00f3n\u00bb.`)}
   }
   S.confirm=null;
   const rev=lines.map(l=>{const i=l.indexOf('\t');return(i>=0?l.slice(i+1).split('\t')[0]:l).trim()});
   const medida=t.borrador?medirTanda(t,rev):null;
-  try{await db.doc(tp(t)).update({revisada:rev,estado:'revisada',fRev:Date.now(),resumen:'',contradicciones:[],...(medida?{medida}:{})})}catch(e){return flash(t.id,'No se pudo guardar ('+(e&&e.code||'error')+').')}
+  try{await db.doc(tp(t)).update({revisada:rev,estado:'revisada',fRev:Date.now(),resumen:'',contradicciones:[],...(medida?{medida}:{})})}catch(e){return flash(K,'No se pudo guardar ('+(e&&e.code||'error')+').')}
   if(medida)try{await db.doc('medidas/'+(S.docId+'__'+t.id).replace(/[^\w-]/g,'_')).set({...medida,docId:S.docId,doc:(curDoc()||{}).nombre||'',tid:t.id,tanda:etq(t),tn:t.n})}catch{}
   delete S.drafts['rev-'+t.id];
   flash(t.id,'Revisi\u00f3n guardada: ya cuenta como modelo para las tandas siguientes.'+(medida?' '+medTxt(medida)+'.':''));
@@ -3076,6 +3097,7 @@ document.addEventListener('input',e=>{
   if(k==='as-pen'||k==='as-tam'){const el=$('#as-res');if(el)el.textContent=planTxt([],parsePend(S.drafts['as-pen']),S.drafts['as-tam']).replace(/^0 segmentos tuyos \u00b7 /,'')}
   if(k.startsWith('n-')&&k!=='n-nom'){const el=$('#n-res');if(el)el.textContent=planTxt(parseModelo(S.drafts['n-mod']),parsePend(S.drafts['n-pen']),tamNuevo())}
 });
+document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.classList&&d.classList.contains('dd')&&d.open){const m=d.querySelector('.ddm');if(m){m.classList.remove('r');const r=m.getBoundingClientRect();if(r.right>document.documentElement.clientWidth-8)m.classList.add('r')}}},true);
 document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='mk')S.mkOpen=e.target.open;if(e.target&&e.target.dataset&&e.target.dataset.grp)(S.etqGrp||(S.etqGrp={}))[e.target.dataset.grp]=e.target.open;if(e.target&&e.target.dataset&&e.target.dataset.pd)S.provOpen=e.target.open?e.target.dataset.pd:null},true);
 document.addEventListener('mouseup',()=>{if(!S.mkRev||!S.mkRevM)return;setTimeout(()=>{const sel=window.getSelection(),txt=String(sel||'').replace(/\s+/g,' ').trim();if(!txt||txt.length<2||txt.length>200)return;const n=sel.anchorNode&&(sel.anchorNode.nodeType===1?sel.anchorNode:sel.anchorNode.parentElement);const mt=n&&n.closest('[data-mktxt]');if(!mt)return;S.mkSel=selOriginal(txt,mt.dataset.mktxt);S.drafts['mk-es']=S.mkSel;render();const i=$('#mk-es');if(i)i.select()},0)});
 document.addEventListener('paste',e=>{

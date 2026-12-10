@@ -135,6 +135,7 @@ async function main() {
     await f.click('[data-act="pendNo"]');
     await f.click('[data-act="copiar"][data-id="t001"][data-c="solo"]');
     await f.click('[data-act="pendSi"]');
+    await f.waitForFunction(() => !document.querySelector('.pendask'), null, { timeout: 4000 }).catch(() => {});
     ok(!(await f.$('.pendask')), '"Copiar igualmente" goes on');
 
     // 3) Three more batches; one segment edited by hand; one batch as it was before this change (no tags kept).

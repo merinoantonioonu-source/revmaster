@@ -134,6 +134,39 @@ async function main() {
     ok(/Frase anadida dos/.test(call2.prompt), 'The added model translation goes to the AI');
     ok(/temporada en cursiva/.test(call2.prompt) && /oto\u00f1o de prueba/.test(call2.prompt), 'The accepted rule and term go to the AI');
 
+    // 7) The batch: the v menu opens inside the window; no "Control" line without warnings.
+    await f.click('.tbar details.dd > summary');
+    const box = await f.$eval('.tbar details.dd[open] .ddm', m => { const r = m.getBoundingClientRect(); return [r.left, r.right, document.documentElement.clientWidth]; });
+    ok(box[0] >= 0 && box[1] <= box[2], 'The v menu is not cut by the window (' + box.map(Math.round).join(', ') + ')');
+    await f.click('.tbar details.dd > summary');
+    ok(!/Control:/.test(await f.textContent('main')), 'No "Control" line when there are no warnings');
+
+    // 8) The Aprender tab before a revision: it says what to do first and leads there.
+    await f.click('[data-act="tabT"][data-id="' + next + '"][data-v="3"]');
+    ok(/Primero guarda tu revisi\u00f3n/.test(await f.$eval('.futmsg', n => n.textContent).catch(() => '')), 'The Aprender tab says to save the revision first');
+    await f.click('.futmsg [data-act="tabT"]');
+    await f.waitForSelector('[data-draft="rev-' + next + '"]');
+    ok(true, 'Its button opens Tu revision');
+
+    // 9) A revision with a line missing: the error is inside the tab and says where it goes out of step.
+    await f.click('[data-act="tabT"][data-id="' + next + '"][data-v="1"]');
+    const bor = await f.$$eval('td.bor', L => L.map(n => n.textContent.replace(/\s+/g, ' ').trim()));
+    const orig = await f.$$eval('table.bt tbody tr td:nth-child(2)', L => L.map(n => n.textContent.trim()));
+    await f.click('[data-act="tabT"][data-id="' + next + '"][data-v="2"]');
+    const ini = +(await f.$eval('.thead .rng', n => n.textContent)).match(/segmentos (\d+)/)[1];
+    await f.fill('[data-draft="rev-' + next + '"]', [bor[0], bor[2]].join('\n'));
+    await f.click('[data-act="guardarRev"][data-id="' + next + '"]');
+    const err = await f.$eval('.tbody .msg.err', n => n.textContent).catch(() => '');
+    ok(new RegExp('Se descuadra en el segmento ' + (ini + 1)).test(err), 'The error is inside the tab and says where (' + err.slice(0, 140) + ')');
+    // A bitext with a line missing is aligned by its original: it names the segment and saves on a second press.
+    await f.fill('[data-draft="rev-' + next + '"]', [orig[0] + '\tPrimera revisada.', orig[2] + '\tTercera revisada.'].join('\n'));
+    await f.click('[data-act="guardarRev"][data-id="' + next + '"]');
+    const err2 = await f.$eval('.tbody .msg.err', n => n.textContent).catch(() => '');
+    ok(new RegExp('falta[n]? el segmento ' + (ini + 1)).test(err2), 'A bitext is aligned by the original and names what is missing (' + err2.slice(0, 120) + ')');
+    await f.click('[data-act="guardarRev"][data-id="' + next + '"]');
+    await f.waitForFunction(() => /Revisi\u00f3n guardada/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
+    ok(true, 'Pressed again, it is saved (the missing segment keeps the pretranslation)');
+
     await page.screenshot({ path: path.join(OUT, 'batch.png') });
     const real = errors.filter(e => !/favicon|ERR_|Failed to load resource/.test(e));
     ok(!real.length, 'No page errors (' + real.slice(0, 3).join(' | ') + ')');
