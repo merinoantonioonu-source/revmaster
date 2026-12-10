@@ -86,6 +86,14 @@ const T = {
       '**Traducir nombres con**: el que propone la forma espa\u00f1ola de los nombres sin propuesta.',
       'Sin modelo propio, cada tarea usa el general de Ajustes \u203a Proveedores y modelos. Los proveedores y las claves son los de UMBRA.',
       '**Esfuerzo**: cu\u00e1nto razona el modelo (se cobra como salida). **Contexto econ\u00f3mico**: de Legacy, las referencias y las tandas revisadas, solo lo relevante para la tanda; su traducci\u00f3n modelo del documento va siempre entera (hasta unos 150 KB) y, con Claude, se guarda una hora en la cach\u00e9 del proveedor: desde la segunda tanda se cobra a una d\u00e9cima parte. **Env\u00edo diferido**: la mitad de precio, pero tarda (hasta 24 horas); Pretraducir lo recoge sola mientras est\u00e1 abierta. Con Claude no se puede desde el navegador (su API de lotes no acepta llamadas de una p\u00e1gina web): se env\u00eda de forma inmediata.'] ] },
+  'pretrad-uses': { t: 'Lo que usa la IA', b: [
+    'Todo lo que la IA recibe con cada tanda de este documento, en un solo sitio y con su cifra.',
+    ['**Tu traducci\u00f3n modelo**: la parte del documento que ya tradujiste; va entera en cada tanda (guardada una hora en la cach\u00e9 del proveedor). **A\u00f1adir m\u00e1s** suma m\u00e1s bitexto (original TAB traducci\u00f3n) delante de las tandas por traducir.',
+      '**Tus revisiones**: cada tanda revisada y guardada pasa a ser modelo de las siguientes, sin gastar tokens.',
+      '**Manual y normas aceptadas**: las propuestas que aprende la app no cuentan hasta que las aceptas; **Aceptar todas** las acepta como lo que son (norma, t\u00e9rmino o preferencia).',
+      '**Glosarios de DeepL Assistant**: van los t\u00e9rminos que aparecen en la tanda, enmascarados como el resto.',
+      '**Referencias y Legacy**: van las coincidencias con la tanda.'],
+    'Debajo de cada tanda pretraducida, **La IA recibi\u00f3** dice cu\u00e1nto llev\u00f3 de cada cosa.'] },
   'pretrad-adapt': { t: 'Adaptar una traducci\u00f3n existente', b: [
     'Para una traducci\u00f3n hecha en otro sitio (otra persona, un motor, una versi\u00f3n anterior): la IA la adapta a su estilo en lugar de traducir desde cero.',
     ['En una tanda sin pretraducir, **Adaptar una traducci\u00f3n existente\u2026**: pegue el bitexto o solo la columna en espa\u00f1ol, una l\u00ednea por segmento, y **Guardar**.',

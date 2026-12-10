@@ -1027,6 +1027,46 @@ function render(){
   if(S.view==='refs')pintarRefs();
 }
 
+/* Everything the AI uses with each batch of this document, in one place, with a figure per source: the model translation
+   (Ver, Anadir mas), the revisions, the manual, the accepted rules (and the proposals that do not count yet), DeepL
+   Assistant's glossaries, the references and Legacy. */
+function vUsa(d){
+  const T=S.tandas,Mo=T.filter(x=>x.modelo),nMo=Mo.reduce((a,x)=>a+x.origen.length,0),Rv=T.filter(x=>!x.modelo&&x.revisada);
+  const act=S.reglas.filter(r=>r.estado==='activa'),pend=S.reglas.filter(r=>r.estado==='propuesta'),R=refsActivas(),nEst=R.filter(r=>r.uso==='estilo').length;
+  const da=S.nombresDAcfg,nDa=da&&da.L?da.L.length:0,man=S.manualBase??S.manualFile;
+  const fila=(k,nom,val,acc,mal)=>`<div class="ufila" data-u="${k}"><span class="unom">${nom}</span><span class="uval${mal?' mal':''}">${val}</span><span class="uacc">${acc||''}</span></div>`;
+  const B=(act,v,txt,x='')=>`<button class="sm ghost" data-act="${act}"${v!=null?` data-v="${esc(v)}"`:''}${x}>${txt}</button>`;
+  const filas=[
+    fila('mod','Tu traducci\u00f3n modelo',nMo?`${fN(nMo)} segmentos \u00b7 va entera`:'Ninguna',(nMo?B('sel',null,'Ver',` data-id="${esc(Mo[0].id)}"`):'')+B('addMod',null,S.addMod?'Cerrar':nMo?'A\u00f1adir m\u00e1s':'A\u00f1adirla'),!nMo),
+    fila('rev','Tus revisiones de este documento',Rv.length?`${Rv.length} tanda${Rv.length>1?'s':''} (${fN(Rv.reduce((a,x)=>a+x.origen.length,0))} segmentos)`:'Todav\u00eda ninguna'),
+    fila('man','Manual de estilo',man?esc(manOrigen()):'Falta',B('view','manual',man?'Abrir':'Cargarlo'),!man),
+    fila('nor','Normas y t\u00e9rminos aceptados',`${fN(act.length)}`,B('view','normas','Ver')),
+    fila('da','Glosarios de DeepL Assistant',nDa?`${fN(nDa)} t\u00e9rminos \u00b7 van los que aparecen en la tanda`:S.ajustes.daToken?'Sin leer todav\u00eda':'Sin conectar',S.ajustes.daToken&&daPuede('names')?B('daAj','nombres',nDa?'Actualizar':'Leerlos'):B('ajPanel',null,'Ajustes de IA'),!nDa),
+    fila('ref','Referencias y modelos de estilo',R.length?`${R.length} activa${R.length>1?'s':''}${nEst?` (${nEst} de estilo)`:''}`:'Ninguna',B('view','refs',R.length?'Ver':'A\u00f1adir')),
+    fila('leg','Legacy',S.legacy?`${fN(S.legacy.n)} segmentos \u00b7 van las coincidencias`:'Sin cargar',B('view','legacy',S.legacy?'Ver':'Cargarlo'),!S.legacy)
+  ].join('');
+  const aviso=pend.length?`<div class="upend">${pend.length===1?'1 propuesta aprendida a\u00fan no cuenta':pend.length+' propuestas aprendidas a\u00fan no cuentan'}: la IA solo usa las que aceptas. <button class="sm pri" data-act="bulk" data-v="tal" data-k="doc" data-ids="${esc(pend.map(r=>r.id).join(','))}">Aceptar todas</button><button class="sm ghost" data-act="view" data-v="normas">Verlas una a una</button></div>`:'';
+  const add=S.addMod?`<div class="uadd"><p class="note" style="margin:0 0 6px">Pega m\u00e1s traducci\u00f3n tuya de este documento: el bitexto (original TAB traducci\u00f3n), un segmento por l\u00ednea. Se a\u00f1ade a tu traducci\u00f3n modelo, delante de las tandas por traducir.</p><textarea rows="5" data-draft="add-mod" aria-label="Traducci\u00f3n modelo que a\u00f1adir" placeholder="Original TAB traducci\u00f3n"></textarea><div class="row" style="margin-top:6px">${S.flash.addMod?`<span class="note" style="color:var(--bad)">${esc(S.flash.addMod)}</span>`:''}<span class="sp"></span><button class="sm" data-act="addMod">Cancelar</button><button class="sm pri" data-act="addModOk">A\u00f1adir</button></div></div>`:'';
+  return`<details class="usa"${S.usaOpen||S.addMod?' open':''}><summary data-act="usaTog"><b>Lo que usa la IA en cada tanda</b><span class="note">${nMo?`traducci\u00f3n modelo entera (${fN(nMo)})`:'<span class="mal">sin traducci\u00f3n modelo</span>'} \u00b7 ${man?'manual':'<span class="mal">sin manual</span>'} \u00b7 ${fN(act.length)} normas \u00b7 ${nDa?'DeepL Assistant':'sin DeepL Assistant'} \u00b7 ${R.length} referencia${R.length===1?'':'s'} \u00b7 ${S.legacy?'Legacy':'sin Legacy'}</span>${hb('pretrad-uses')}</summary><div class="ubody">${filas}${add}</div></details>${aviso}`;
+}
+/* More of the translator's own translation of this document, after it was created: new model parts right after the last
+   one (or at the start), and every later batch moves down, numbers included. */
+async function addModelo(){
+  const d=curDoc(),mod=parseModelo(S.drafts['add-mod']);
+  if(!mod.length){S.flash.addMod='Pega el bitexto: original TAB traducci\u00f3n, un segmento por l\u00ednea.';render();return}
+  const T=S.tandas.slice().sort((a,b)=>a.n-b.n),Mo=T.filter(x=>x.modelo),ult=Mo[Mo.length-1];
+  const desde=ult?T.indexOf(ult)+1:0,resto=T.slice(desde),parts=[];
+  for(let i=0;i<mod.length;i+=120)parts.push(mod.slice(i,i+120));
+  let n=ult?ult.n:0,ini=ult?ult.ini+ult.origen.length:1;
+  try{
+    // Move the later batches first (from the last one), so no two share a number.
+    for(const x of resto.slice().reverse())await db.doc(`docs/${d.id}/tandas/${x.id}`).update({n:x.n+parts.length,ini:x.ini+mod.length});
+    for(const p of parts){n++;await db.doc(`docs/${d.id}/tandas/m${Date.now().toString(36)}${n}`).set({n,ini,modelo:true,etq:0,origen:p.map(x=>x[0]),revisada:p.map(x=>x[1]),estado:'revisada'});ini+=p.length}
+    await db.doc('docs/'+d.id).update({total:(d.total||0)+mod.length});
+    delete S.drafts['add-mod'];S.addMod=false;S.flash.addMod='';
+    flash('doc',`A\u00f1adidos ${fN(mod.length)} segmentos a tu traducci\u00f3n modelo. La IA los recibe desde la pr\u00f3xima tanda.`);
+  }catch(e){S.flash.addMod='No se pudo a\u00f1adir ('+(e&&e.code||'error')+').';render()}
+}
 function vDoc(){
   if(!db)return`<div class="empty">${esc(S.dbMsg)}</div>`;
   if(!S.loaded)return`<div class="empty"><span class="spin"></span>${esc(S.dbMsg)}</div>`;
@@ -1042,16 +1082,16 @@ function vDoc(){
     <span class="sp"></span><button class="ghost sm" data-act="revisarUmbra" title="Abre el documento en UMBRA como un proyecto de revisi\u00f3n (original y tu \u00faltima versi\u00f3n de cada segmento)">Revisar en UMBRA</button>${hb('pretrad-review')}<button class="ghost sm" data-act="bajarDoc">Descargar</button><button class="ghost sm dan" data-act="borrarDoc">Borrar</button></div>
    ${S.confirm==='doc'?`<div class="confirm">\u00bfBorrar \u00ab${esc(d.nombre)}\u00bb y todas sus tandas? Las normas aprendidas se conservan.<span class="sp"></span><button data-act="noConf">Cancelar</button><button class="pri" data-act="siBorrarDoc">Borrar</button></div>`:''}
    ${pendAskHtml('doc')}
-   ${(S.manualBase??S.manualFile)?'':`<div class="msg" style="margin-bottom:0">Falta tu manual de estilo: sin \u00e9l, la IA solo tiene tus normas aprendidas. <button class="ghost sm" data-act="view" data-v="manual">Cargarlo en Manual</button></div>`}
    <div class="sumia"><span class="slabel" style="margin:0">IA</span><span class="sumtxt">${resumenIA(d)}</span><button class="sm${S.ajOpen?' pri':''}" data-act="ajPanel" aria-expanded="${S.ajOpen?'true':'false'}">${S.ajOpen?'Cerrar ajustes':'Ajustes de IA'}</button>${hb('pretrad-privacy')}</div>
    ${sinClave?`<div class="msg err" style="margin-bottom:0">No hay ning\u00fan proveedor de IA con clave. <button class="ghost sm" data-act="umbraAjustes">A\u00f1adirlo en Ajustes \u203a Proveedores y modelos</button></div>`:sinClaveA?`<div class="msg" style="margin-bottom:0">El modelo elegido para aprender de tus revisiones no tiene clave: se usar\u00e1 otro. El\u00edgelo en \u00abAjustes de IA\u00bb.</div>`:ia&&ia.fallback?`<div class="msg" style="margin-bottom:0">El modelo elegido para pretraducir no se puede usar (sin clave o sin proveedor): se usa ${esc(nomIA('pretrad'))}.</div>`:''}
    ${S.ajOpen?`<div class="ajpanel"><div class="ajsec"><h3>Modelo y env\u00edo${hb('pretrad-models')}</h3><div class="cfg">${vAjustes()}</div></div>
     <div class="ajsec">${vMascara(d)}</div>
     <div class="ajsec">${vDA()}</div>
     <div class="ajsec"><h3>Proveedores y claves</h3><p class="note">Son los de UMBRA: los mismos para revisar y para pretraducir. <button class="sm" data-act="umbraAjustes">Abrir Ajustes \u203a Proveedores y modelos</button></p></div></div>`:''}
+   ${vUsa(d)}
   </section>
   ${S.flash.doc?`<div class="msg${/no se pudo|fall\u00f3/i.test(S.flash.doc)?' err':' ok'}">${esc(S.flash.doc)}</div>`:''}
-  <div class="row" style="margin:4px 0 8px"><div class="slabel" style="margin:0">Tandas del documento</div><span class="sp"></span>${mkCfg(d).on&&Masker&&T.some(x=>!x.modelo)?`<button class="sm${S.mkRev&&S.mkRev.tid==='__doc'?' pri':''}" data-act="revEtq" data-v="doc"${S.run?' disabled':''}>Revisar las etiquetas de todo el documento</button>`:''}${(()=>{const Mo=T.filter(x=>x.modelo);if(!Mo.length)return'';const n=Mo.reduce((a,x)=>a+x.origen.length,0);return`<label class="field" style="margin:0"><span>Tu traducci\u00f3n modelo</span><select id="modsel" aria-label="Tu traducci\u00f3n modelo"><option value="">${fN(n)} segmentos \u00b7 ver\u2026</option>${Mo.map(x=>`<option value="${esc(x.id)}"${x.id===S.sel?' selected':''}>Segmentos ${x.ini}\u2013${x.ini+x.origen.length-1}${x.aprendida?' \u00b7 aprendida':''}</option>`).join('')}</select></label>`})()}</div>
+  <div class="row" style="margin:4px 0 8px"><div class="slabel" style="margin:0">Tandas del documento</div><span class="sp"></span>${mkCfg(d).on&&Masker&&T.some(x=>!x.modelo)?`<button class="sm${S.mkRev&&S.mkRev.tid==='__doc'?' pri':''}" data-act="revEtq" data-v="doc"${S.run?' disabled':''}>Revisar las etiquetas de todo el documento</button>`:''}</div>
   ${(()=>{const pre=T.filter(x=>!x.modelo&&x.borrador&&!x.lote),resto=T.filter(x=>!x.modelo&&!(x.borrador&&!x.lote)),selPre=pre.find(x=>x.id===S.sel);
    const nRev=pre.filter(x=>x.revisada).length,c=!pre.length?'':nRev===pre.length?(pre.every(x=>x.estado==='destilada')?'destilada':'revisada'):'pretraducida';
    const grp=pre.length?`<button class="tchip grp c-${c}${selPre?' on':''}" data-act="grp" aria-expanded="${S.grpOpen?'true':'false'}"><b>Pretraducidas (${pre.length}) ${S.grpOpen?'\u25b4':'\u25be'}</b><small>seg. ${pre[0].ini}\u2013${pre[pre.length-1].ini+pre[pre.length-1].origen.length-1}</small><small>${selPre?'Abierta: '+esc(etq(selPre)):nRev===pre.length?'Todas revisadas':(pre.length-nRev)+' por revisar'}</small></button>`:'';
@@ -1096,7 +1136,8 @@ function vTanda(t){
      ${runLine(t.id)}
      ${t.aprendida?`${aprendido(t)}${vio(t)}${pend.length?barraSel(pend.map(r=>r.id),t.id):''}${props.length?`<div class="cards">${props.map(card).join('')}</div>`:''}${desc}`:''}
      <details class="box"><summary>Ver tu traducci\u00f3n (${t.origen.length} segmentos)</summary><div>${tabla(t,['rev'])}</div></details>`;
-    return`<section class="tanda">${head}${fl}${paso(1,t.aprendida?'done':'',t.aprendida?'Lo que la IA ha aprendido de tu traducci\u00f3n':'Aprender de tu traducci\u00f3n',t.aprendida?(pend.length?pend.length+' propuestas por decidir':'Analizada'):'Opcional',`<button class="${t.aprendida?'':'pri'}" data-act="aprModelo" data-id="${esc(t.id)}"${busy||!sample?' disabled':''}>${t.aprendida?'Volver a analizar':'Aprender de mi traducci\u00f3n'}</button>`,body)}${foot}</section>`;
+    const Mo=S.tandas.filter(x=>x.modelo),pag=Mo.length>1?`<div class="mpag"><span class="note">Tu traducci\u00f3n modelo est\u00e1 en ${Mo.length} partes:</span>${Mo.map(x=>`<button class="sm${x.id===t.id?' pri':''}" data-act="sel" data-id="${esc(x.id)}">${x.ini}\u2013${x.ini+x.origen.length-1}</button>`).join('')}</div>`:'';
+    return`<section class="tanda">${head}${pag}${fl}${paso(1,t.aprendida?'done':'',t.aprendida?'Lo que la IA ha aprendido de tu traducci\u00f3n':'Aprender de tu traducci\u00f3n',t.aprendida?(pend.length?pend.length+' propuestas por decidir':'Analizada'):'Opcional',`<button class="${t.aprendida?'':'pri'}" data-act="aprModelo" data-id="${esc(t.id)}"${busy||!sample?' disabled':''}>${t.aprendida?'Volver a analizar':'Aprender de mi traducci\u00f3n'}</button>`,body)}${foot}</section>`;
   }
   const previas=S.tandas.filter(x=>!x.modelo&&x.n<t.n&&!x.revisada);
   const falt=t.borrador?t.borrador.filter(x=>!x).length:0;
@@ -1213,7 +1254,8 @@ async function bulk(accion,ids,key){
       if(accion==='norma'){
         if(r.tipo==='termino'){if(r.estado!=='activa')data={estado:'activa',fAcept:now}}
         else if(!(r.tipo==='norma'&&r.estado==='activa'))data={tipo:'norma',estado:'activa',codigo:r.codigo||('N'+(base++)),fAcept:now};
-      }else if(accion==='pref'){if(r.tipo!=='termino'&&r.estado!=='activa')data={tipo:'preferencia',estado:'activa',fAcept:now}}
+      }else if(accion==='tal'){if(r.estado!=='activa')data=r.tipo==='norma'?{estado:'activa',codigo:r.codigo||('N'+(base++)),fAcept:now}:{estado:'activa',fAcept:now}}
+      else if(accion==='pref'){if(r.tipo!=='termino'&&r.estado!=='activa')data={tipo:'preferencia',estado:'activa',fAcept:now}}
       else if(accion==='rechazar'){if(r.estado!=='rechazada')data={estado:'rechazada'}}
       else if(accion==='reabrir'){if(r.estado==='rechazada')data={estado:'propuesta'}}
       else if(accion==='vetar')data=VETO;
@@ -1221,7 +1263,7 @@ async function bulk(accion,ids,key){
     }
     for(const id of ids)S.selR.delete(id);
     if(S.confirm==='vetarTodas')S.confirm=null;
-    flash(key,n?`${n} cambio${n>1?'s':''} aplicado${n>1?'s':''}.`:'No hab\u00eda nada que cambiar en las seleccionadas.');
+    if(accion==='tal')flash(key,`Aceptada${n===1?'':'s'} ${n} propuesta${n===1?'':'s'}: la IA ${n===1?'la usa':'las usa'} desde la pr\u00f3xima tanda.`);else flash(key,n?`${n} cambio${n>1?'s':''} aplicado${n>1?'s':''}.`:'No hab\u00eda nada que cambiar en las seleccionadas.');
   }catch(e){flash(key,`Se aplicaron ${n} cambios y luego fall\u00f3 uno (${e&&e.code||'error'}). Vuelve a intentarlo con las que quedan.`)}
 }
 
@@ -3202,6 +3244,9 @@ document.addEventListener('click',async e=>{
     case'siGasto':S.confirm=null;try{for(const u of S.uso.slice())await db.doc('uso/'+u.id).delete();S.flash.gasto='Registro borrado.'}catch{}render();break;
     case'mkPanel':S.mkOpen=!S.mkOpen;render();break;
     case'ajPanel':S.ajOpen=!S.ajOpen;render();break;
+    case'usaTog':e.preventDefault();S.usaOpen=!S.usaOpen;render();break;
+    case'addMod':S.addMod=!S.addMod;S.flash.addMod='';if(S.addMod)S.usaOpen=true;render();break;
+    case'addModOk':b.disabled=true;await addModelo();break;
     case'ayuda':{const r=b.getBoundingClientRect();S.ayuda=true;aUmbra({help:b.dataset.help,rect:{left:r.left,top:r.top,right:r.right,bottom:r.bottom}});break}
     case'pickModel':{const m=PRETRAD_MODULES.find(x=>x.id===b.dataset.v);if(!m)break;const r=b.getBoundingClientRect();aUmbra({pickModel:m.id,role:m.role,title:m.label,rect:{left:r.left,top:r.top,right:r.right,bottom:r.bottom}});break}
     case'umbraAjustes':aUmbra({go:'settings',sec:'providers'});break;
