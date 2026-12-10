@@ -94,6 +94,13 @@ See `docs/ARQUITECTURA.md` (contracts between modules) and `docs/PROPUESTA.md` (
   a segment edited by hand is left alone. Batches without `borradorMk` (older ones) keep `mkFix`, which now also works
   for a term that was pending (its table value was empty). Pending terms are amber in the draft (`mark.pend`), one notice
   per batch links to their rows, and copy / download / DeepL Assistant ask first (`pendPreguntar`). `tests/pretrad-pend.e2e.mjs`.
+- **Pretraducir, simpler flow** (2026-12-10, the owner's choice): four tabs (`TABS` in `app.js`: Documento, Normas + Manual,
+  Referencias + Legacy, Ajustes = Gasto + Calidad + Datos) with sub-tabs; `S.view` is still the view's own name, so links to
+  a view keep working. Normas is an inbox (Por decidir | Aceptadas with a type; Descartadas and Consolidar under Mas). The tag
+  table: a pending row has Aceptar, Despues (`mask.luego`: the draft keeps the original) and No enmascarar, a suggestion
+  written in it with its origin; the rest under a button and Mas. A tag clicked in the batch's text offers No enmascarar.
+  Each batch shows what went to the AI (`envio`, `selloEnvio`). `etqDeTraduccion` reads the tags' Spanish from a saved
+  translation without AI (por confirmar). Claude direct has no deferred sending (no CORS on /v1/messages/batches).
 - All offsets (`start`, `end`) are measured on `para.text` of the document model.
 - Tags carry NO article any more (removed at the owner's request: it confused more than it helped):
   the same tag on both sides. `TAG_RE` still reads `{la ORGANO2}` in old texts and external answers.

@@ -36,7 +36,10 @@ const fN=n=>Number(n).toLocaleString('es-ES');
 const clean=s=>String(s||'').replace(/\s+/g,' ').trim();
 const fname=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w.-]+/g,'_').slice(0,80);
 
-const TABS=[['doc','Documento'],['refs','Referencias'],['normas','Normas'],['manual','Manual'],['legacy','Legacy'],['gasto','Gasto'],['calidad','Calidad'],['datos','Datos']];
+/* Four tabs (the owner's choice, 2026-12-10); each holds one or more views, shown as a row of sub-tabs.
+   S.view stays the name of the view (doc, normas, manual...), so every link to a view keeps working. */
+const TABS=[['doc','Documento',[['doc','Documento']]],['normas','Normas',[['normas','Normas'],['manual','Manual']]],['refs','Referencias',[['refs','Referencias'],['legacy','Legacy']]],['ajustes','Ajustes',[['gasto','Gasto'],['calidad','Calidad'],['datos','Datos']]]];
+const tabDe=v=>TABS.find(x=>x[2].some(y=>y[0]===v))||TABS[0];
 const ECO=()=>S.ajustes.contexto!=='full';
 const S={aiInfo:{},ajOpen:false,grpOpen:false,provOpen:null,uso:[],addSeg:false,selR:new Set(),enviado:{},mkOpen:false,mkPrev:null,ajustes:{modelo:'opus',esfuerzo:'high',contexto:'eco',aprender:'sonnet',envio:'inmediato'},refs:[],refCache:new Map(),verRef:null,docs:[],docId:null,tandas:[],reglas:[],manualBase:null,manualMeta:null,dpl:null,dplErr:false,manualFile:'',legacy:null,legacyMsg:'Legacy no est\u00e1 cargado: c\u00e1rgalo desde la pesta\u00f1a Legacy',view:'doc',sel:null,run:null,drafts:{},flash:{},creating:false,editRule:null,confirm:null,editMan:false,dbMsg:'Conectando con tus datos\u2026',loaded:false,filtro:'propuesta',pending:false,glosEtq:{},tx:null};
 let db=null,unT=null;
@@ -1003,7 +1006,9 @@ function render(){
   const a=document.activeElement;
   if(!S.forceRender&&a&&a.closest&&a.closest('#main')&&a.matches('textarea,input[type=text],input[type=search],input[type=password],input[type=number]')){S.pending=true;return}
   S.pending=false;S.forceRender=false;
-  $('#tabs').innerHTML=TABS.map(([k,l])=>`<button class="tab${S.view===k?' on':''}" data-act="view" data-v="${k}">${l}${k==='normas'&&pendCount()?`<span class="badge">${pendCount()}</span>`:''}</button>`).join('');
+  const tab=tabDe(S.view);
+  $('#tabs').innerHTML=TABS.map(([k,l,V])=>`<button class="tab${tab[0]===k?' on':''}" data-act="view" data-v="${k===tab[0]?S.view:((S.ultVista||{})[k]||V[0][0])}" data-tab="${k}">${l}${k==='normas'&&pendCount()?`<span class="badge">${pendCount()}</span>`:''}</button>`).join('');
+  (S.ultVista||(S.ultVista={}))[tab[0]]=S.view;
   $('#lgst').textContent=S.legacyMsg;
   const v={doc:vDoc,refs:vRefs,normas:vNormas,manual:vManual,legacy:vLegacy,gasto:vGasto,calidad:vCalidad,datos:vDatos}[S.view];
   // Al repintar se conserva d\u00f3nde estabas: el desplazamiento de la p\u00e1gina y el de cada recuadro con barra propia.
@@ -1012,7 +1017,8 @@ function render(){
   // Si hay que repintar con el cursor en un recuadro (p. ej., al confirmar una etiqueta y pasar a la siguiente), vuelve a \u00e9l.
   let foco=null;if(a&&a.closest&&a.closest('#main')&&a.matches('input,textarea')){const at=['id','data-draft','data-etqes','data-etqorig','data-mkgram','data-keyfor'].find(x=>a.hasAttribute(x)),q=x=>CSS.escape(a.getAttribute(x));
     const sel=at?`[${at}="${q(at)}"]`:a.dataset.pv?`[data-pv="${q('data-pv')}"][data-pf="${q('data-pf')}"]`+(a.dataset.pm!=null?`[data-pm="${q('data-pm')}"]`:':not([data-pm])'):'';if(sel)foco={sel,ini:a.selectionStart,fin:a.selectionEnd,val:a.value}}
-  $('#main').innerHTML=v();
+  const sub=tab[2].length>1?`<div class="subtabs" role="tablist">${tab[2].map(([k,l])=>`<button class="subtab${S.view===k?' on':''}" data-act="view" data-v="${k}" role="tab" aria-selected="${S.view===k}">${l}</button>`).join('')}</div>`:'';
+  $('#main').innerHTML=sub+v();
   if(foco){const b=document.querySelector('#main '+foco.sel);if(b){try{if(b.value!==foco.val&&b.matches('input[type=text],input:not([type]),textarea'))b.value=foco.val;b.focus({preventScroll:true});if(foco.ini!=null)b.setSelectionRange(foco.ini,foco.fin)}catch{}}}
   for(const[q,i,t,l]of pos){const el=document.querySelectorAll('#main '+q)[i];if(el){el.scrollTop=t;el.scrollLeft=l}}
   if(Math.abs(window.scrollY-wy)>2)window.scrollTo(0,wy);
@@ -1218,16 +1224,21 @@ async function bulk(accion,ids,key){
 
 const nVet=()=>S.reglas.filter(r=>r.estado==='vetada').length;
 function vNormas(){
-  const F=[['propuesta','Por decidir'],['norma','Normas'],['termino','T\u00e9rminos'],['preferencia','Preferencias posibles'],['rechazada','Descartadas']];
-  const filt=r=>S.filtro==='propuesta'?r.estado==='propuesta':S.filtro==='rechazada'?r.estado==='rechazada':r.estado==='activa'&&r.tipo===S.filtro;
-  const n=k=>S.reglas.filter(r=>k==='propuesta'?r.estado==='propuesta':k==='rechazada'?r.estado==='rechazada':r.estado==='activa'&&r.tipo===k).length;
+  // Two piles, as an inbox: what is waiting for you and what you accepted (of one type or all); the discarded ones and
+  // \u00abConsolidar\u00bb (it spends tokens) under M\u00e1s. The old filters (norma, termino, preferencia) still work as types.
+  const TIPOS=[['','Todas'],['norma','Normas'],['termino','T\u00e9rminos'],['preferencia','Preferencias posibles']];
+  const tipoF=['norma','termino','preferencia'].includes(S.filtro)?S.filtro:S.filtro==='aceptadas'?'':null;
+  const filt=r=>S.filtro==='propuesta'?r.estado==='propuesta':S.filtro==='rechazada'?r.estado==='rechazada':r.estado==='activa'&&(!tipoF||r.tipo===tipoF);
+  const n=k=>S.reglas.filter(r=>k==='propuesta'?r.estado==='propuesta':k==='rechazada'?r.estado==='rechazada':r.estado==='activa'&&(!k||k==='aceptadas'||r.tipo===k)).length;
+  const F=[['propuesta','Por decidir'],['aceptadas','Aceptadas']];
+  const onF=k=>k==='aceptadas'?tipoF!=null:S.filtro===k;
   const L=S.reglas.filter(filt).slice().reverse();
   return`<h2>Lo aprendido de tus revisiones</h2><p class="sub">Las normas, los t\u00e9rminos y las preferencias que aceptas se a\u00f1aden al manual que la IA usa en cada tanda. Las descartadas no se vuelven a proponer.</p>
-  <div class="row">${F.map(([k,l])=>`<button class="${S.filtro===k?'pri':''}" data-act="filtro" data-v="${k}">${l} (${n(k)})</button>`).join('')}</div>
+  <div class="row">${F.map(([k,l])=>`<button class="${onF(k)?'pri':''}" data-act="filtro" data-v="${k}">${l} (${n(k)})</button>`).join('')}${tipoF!=null?`<span class="sp"></span><label class="field" style="margin:0"><span>Tipo</span><select id="nm-tipo" aria-label="Tipo">${TIPOS.map(([k,l])=>`<option value="${k||'aceptadas'}"${(tipoF||'')===k?' selected':''}>${l} (${n(k||'aceptadas')})</option>`).join('')}</select></label>`:''}</div>
   ${S.filtro==='rechazada'?`<p class="note">Puedes recuperarlas o borrarlas definitivamente. Las borradas definitivamente desaparecen de aqu\u00ed, pero la IA sigue sin volver a proponerlas${nVet()?` (llevas ${nVet()}; puedes olvidarlas en la pesta\u00f1a Datos)`:''}.</p>`:''}
   ${S.flash.normas?`<div class="msg">${esc(S.flash.normas)}</div>`:''}
   ${(()=>{const P3=S.reglas.filter(r=>r.estado==='activa'&&r.tipo==='preferencia'&&(r.apariciones||1)>=3);return P3.length?`<div class="msg">${P3.length===1?'Una preferencia se ha':P3.length+' preferencias se han'} visto 3 veces o m\u00e1s: conviene convertirla${P3.length>1?'s':''} en norma (${P3.map(r=>'\u00ab'+esc(r.titulo||'')+'\u00bb').join(', ')}). <button class="sm" data-act="filtro" data-v="preferencia">Verlas</button></div>`:''})()}
-  <div class="row"><button class="sm" data-act="consolidar"${S.run||!sample?' disabled':''} title="La IA busca duplicados y contradicciones entre tus normas y preferencias activas; gasta tokens">Consolidar normas</button><span class="note">Busca duplicados y contradicciones; t\u00fa decides cada cambio.</span></div>
+  <details class="box"${S.filtro==='rechazada'||S.run&&S.run.tid==='normas'?' open':''}><summary>M\u00e1s</summary><div class="row"><button class="sm${S.filtro==='rechazada'?' pri':''}" data-act="filtro" data-v="rechazada">Descartadas (${n('rechazada')})</button><button class="sm" data-act="consolidar"${S.run||!sample?' disabled':''} title="La IA busca duplicados y contradicciones entre tus normas y preferencias activas; gasta tokens">Consolidar normas</button><span class="note">Consolidar busca duplicados y contradicciones (con IA); t\u00fa decides cada cambio.</span></div></details>
   ${runLine('normas')}${vConsol()}
   ${barraSel(L.filter(r=>S.editRule!==r.id).map(r=>r.id),'normas',S.filtro==='rechazada'?'rech':'')}
   ${L.length?`<div class="cards">${L.map(card).join('')}</div>`:'<p class="empty">No hay nada en este apartado todav\u00eda.</p>'}`;
@@ -2941,6 +2952,7 @@ document.addEventListener('change',async e=>{
   if(el.dataset&&el.dataset.soloav){(S.soloAv||(S.soloAv={}))[el.dataset.soloav]=el.checked;render();return}
   if(el.dataset&&el.dataset.selr){el.checked?S.selR.add(el.dataset.selr):S.selR.delete(el.dataset.selr);render();return}
   if(el.dataset&&el.dataset.mkcat){const c=mkCfg(curDoc()),k=el.dataset.mkcat;const cats=el.checked?[...new Set([...c.cats,k])]:c.cats.filter(x=>x!==k);await mkSet({cats,npSet:true});return}
+  if(el.id==='nm-tipo'){S.filtro=el.value;S.selR.clear();render();return}
   if(['aj-esf','aj-ctx','aj-env','aj-notas'].includes(el.id)){S.ajustes={...S.ajustes,[{'aj-esf':'esfuerzo','aj-ctx':'contexto','aj-env':'envio','aj-notas':'notas'}[el.id]]:el.value};try{await db.doc('config/ajustes').set(S.ajustes)}catch{}render();return}
   if(el.id==='llado'){S.drafts.llado=el.value;pintarBusqueda();return}
   const k=el.dataset&&el.dataset.file;if(!k||!el.files[0])return;

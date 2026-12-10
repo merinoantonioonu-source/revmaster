@@ -60,7 +60,7 @@ async function main() {
     await page.click('.step[data-view="pretrad"]');
     let f = await (await page.waitForSelector('#pretrad-frame', { timeout: 10000 })).contentFrame();
     await f.waitForSelector('#tabs .tab', { timeout: 20000 });
-    await f.click('#tabs .tab[data-v="doc"]');
+    await f.click('#tabs .tab[data-tab="doc"]');
     await f.waitForSelector('[data-draft="n-nom"]', { timeout: 10000 });
     await f.fill('[data-draft="n-nom"]', 'Pendientes de prueba');
     await f.fill('[data-draft="n-pen"]', SEGMENTS.join('\n'));
@@ -238,6 +238,16 @@ async function main() {
     await f.waitForTimeout(800);
     ok(!(await f.$('tr:has(input[aria-label*="Westvale Agency"]) .sug')), 'Accepted: no longer a suggestion');
     await f.click('[data-act="mkRev"][data-v="no"]').catch(() => {});
+
+    // 10) Four tabs; each groups its views; Normas is an inbox with Mas.
+    ok(await f.$$eval('#tabs .tab', L => L.map(b => b.textContent.trim()).join('|')) === 'Documento|Normas|Referencias|Ajustes', 'Four tabs: Documento, Normas, Referencias, Ajustes');
+    await f.click('#tabs .tab[data-tab="ajustes"]');
+    ok(await f.$$eval('.subtab', L => L.map(b => b.textContent.trim()).join('|')) === 'Gasto|Calidad|Datos', 'Ajustes holds Gasto, Calidad and Datos');
+    await f.click('#tabs .tab[data-tab="normas"]');
+    const nm = await f.textContent('main');
+    ok(/Por decidir \(\d+\)/.test(nm) && /Aceptadas \(\d+\)/.test(nm) && !!(await f.$('.subtab[data-v="manual"]')) && !!(await f.$('details.box [data-act="consolidar"]')),
+      'Normas: Por decidir and Aceptadas, the Manual beside it, Consolidar under Mas');
+    await f.click('#tabs .tab[data-tab="doc"]');
 
     const real = errors.filter(e => !/favicon|ERR_CONNECTION_REFUSED|Failed to load resource/.test(e));
     ok(!real.length, 'No page errors (' + real.slice(0, 3).join(' | ') + ')');
