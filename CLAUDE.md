@@ -103,6 +103,9 @@ See `docs/ARQUITECTURA.md` (contracts between modules) and `docs/PROPUESTA.md` (
   translation without AI (por confirmar). Claude direct has no deferred sending (no CORS on /v1/messages/batches).
   "Adaptar al estilo" (`vAdaptar`, `t.existente`): an existing translation pasted into a batch goes, masked, beside each
   segment (`ACTUAL:`) with everything a pretranslation sends; the AI makes the fewest changes; the answer is the draft.
+  A batch (proposal A, 2026-12-10): `barraTanda` (the next action, the other ways out under v, the rest under ..., menus
+  are `details.dd`), `estadoEnvio` (one grey line: masked, model, time, tokens, context, references) and the three steps as
+  tabs (`S.tabT`, act `tabT`); tests open a menu or a tab before clicking inside it.
 - All offsets (`start`, `end`) are measured on `para.text` of the document model.
 - Tags carry NO article any more (removed at the owner's request: it confused more than it helped):
   the same tag on both sides. `TAG_RE` still reads `{la ORGANO2}` in old texts and external answers.
