@@ -262,9 +262,10 @@ async function main() {
     await f.click('[data-act="pretrad"][data-id="t007"]');
     const go2 = await f.waitForSelector('[data-act="mkRev"][data-v="ok"]', { timeout: 6000 }).catch(() => null);
     if (go2) { await f.waitForTimeout(400); await f.click('[data-act="mkRev"][data-v="ok"]').catch(() => {}); }
-    // An earlier step left a learnt name in lower case ("consejo municipal de Eastbrook") in a revision: the safety
-    // check stops and asks, as it should; here the test sends anyway.
-    const fg = await f.waitForSelector('[data-act="fugaEnviar"]', { timeout: 4000 }).catch(() => null);
+    // A form learnt in lower case ("consejo municipal de Eastbrook", step 5) is masked in the revised part too: the
+    // safety check finds nothing to stop for.
+    const fg = await f.waitForSelector('[data-act="fugaEnviar"]', { timeout: 3000 }).catch(() => null);
+    ok(!fg, 'A Spanish form learnt in lower case is hidden in the revision too (no name left visible)');
     if (fg) await f.click('[data-act="fugaEnviar"]').catch(() => {});
     await f.waitForFunction(() => /\[ES\] The members reviewed/.test(document.querySelector('main').textContent), null, { timeout: 20000 }).catch(() => {});
     const call = mock.state.log.filter(x => x.kind === 'anthropic').pop() || { prompt: '' };
