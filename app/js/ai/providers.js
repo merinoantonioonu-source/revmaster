@@ -567,7 +567,7 @@ class AnthropicClient {
     const text0 = String(prompt || '');
     // The start that repeats from one call to the next, marked for the cache (read at a fraction of the price).
     const cp = options.cachePrefix && text0.length > options.cachePrefix.length && text0.startsWith(options.cachePrefix) ? options.cachePrefix : '';
-    const content = cp ? [{ type: 'text', text: cp, cache_control: { type: 'ephemeral' } }, { type: 'text', text: text0.slice(cp.length) }] : text0;
+    const content = cp ? [{ type: 'text', text: cp, cache_control: options.cacheTtl === '1h' ? { type: 'ephemeral', ttl: '1h' } : { type: 'ephemeral' } }, { type: 'text', text: text0.slice(cp.length) }] : text0;
     const messages = [{ role: 'user', content }];
     const payload = {
       model: this.model,

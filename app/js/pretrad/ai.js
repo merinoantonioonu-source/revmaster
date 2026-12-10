@@ -135,7 +135,7 @@ sample.pretranslate = (opts) => {
   const o = opts || {};
   return _keep(_run(() => callAIPretrad(Object.assign(_common(o), {
     parts: o.parts || [], system: o.system || '', unmaskedDoc: o.unmaskedDoc === true,
-    cacheParts: o.cacheParts || 0, tools: Array.isArray(o.tools) && o.tools.length ? o.tools : undefined
+    cacheParts: o.cacheParts || 0, cacheTtl: o.cacheTtl === '1h' ? '1h' : undefined, tools: Array.isArray(o.tools) && o.tools.length ? o.tools : undefined
   }))));
 };
 
