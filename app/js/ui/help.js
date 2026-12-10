@@ -85,6 +85,11 @@ const T = {
       '**Traducir nombres con**: el que propone la forma espa\u00f1ola de los nombres sin propuesta.',
       'Sin modelo propio, cada tarea usa el general de Ajustes \u203a Proveedores y modelos. Los proveedores y las claves son los de UMBRA.',
       '**Esfuerzo**: cu\u00e1nto razona el modelo (se cobra como salida). **Contexto econ\u00f3mico**: solo lo relevante para la tanda. **Env\u00edo diferido**: la mitad de precio, pero tarda (hasta 24 horas); Pretraducir lo recoge sola mientras est\u00e1 abierta. Con Claude no se puede desde el navegador (su API de lotes no acepta llamadas de una p\u00e1gina web): se env\u00eda de forma inmediata.'] ] },
+  'pretrad-adapt': { t: 'Adaptar una traducci\u00f3n existente', b: [
+    'Para una traducci\u00f3n hecha en otro sitio (otra persona, un motor, una versi\u00f3n anterior): la IA la adapta a su estilo en lugar de traducir desde cero.',
+    ['En una tanda sin pretraducir, **Adaptar una traducci\u00f3n existente\u2026**: pegue el bitexto o solo la columna en espa\u00f1ol, una l\u00ednea por segmento, y **Guardar**.',
+      '**Adaptar al estilo** env\u00eda lo mismo que una pretraducci\u00f3n (manual, normas, su parte revisada, sus modelos, Legacy y referencias) m\u00e1s esa traducci\u00f3n, **enmascarada** como el original. La IA cambia solo lo que no sigue su estilo o no dice lo mismo; lo que ya est\u00e1 bien queda igual.',
+      'El resultado es el borrador de la tanda: se revisa, se guarda y se aprende de \u00e9l como siempre. **Quitarla** vuelve a la pretraducci\u00f3n normal.'] ] },
   'pretrad-pend': { t: 'T\u00e9rminos sin traducir', b: [
     'Un nombre \u00abPor decidir\u00bb (sin forma espa\u00f1ola en la tabla de etiquetas) vuelve en la pretraducci\u00f3n tal como est\u00e1 en el original. Se marca en \u00e1mbar; al pasar el rat\u00f3n se ve su etiqueta.',
     ['**Aviso de la tanda**: cu\u00e1ntos t\u00e9rminos quedan sin traducir; cada nombre lleva a su fila en la tabla de etiquetas.',
