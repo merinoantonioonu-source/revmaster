@@ -77,7 +77,7 @@ const T = {
       '**Su manual y sus normas**: tal cual; lo aprendido de un documento, enmascarado.',
       '**Traducir nombres**: solo la lista de nombres de organismos, \u00f3rganos, cargos, pa\u00edses y lugares, desordenada y con nombres de relleno; nunca personas ni el texto.',
       '**Sin enmascarar**: un documento ya publicado puede ir con su texto real. Cada documento nuevo empieza enmascarado y se pregunta antes de desactivarlo.'],
-    'El texto exacto de cada env\u00edo est\u00e1 en \u00abVer lo que se envi\u00f3\u00bb de cada tanda y en Lo enviado a la IA.'] },
+    'Cada tanda pretraducida lo dice en una l\u00ednea verde (\u00abEnviado enmascarado: la IA no vio N datos ocultos\u00bb) o roja (sin enmascarar). \u00abVer lo enviado\u00bb muestra el texto exacto; tambi\u00e9n est\u00e1 en Lo enviado a la IA.'] },
   'pretrad-models': { t: 'Modelos de Pretraducir', b: [
     ['**Pretraducir con**: el modelo que traduce las tandas; el m\u00e1s fuerte que tenga. Con Claude, en el contexto **Completo**, la IA puede buscar en su Legacy y en sus referencias.',
       '**Aprender con**: el que compara su revisi\u00f3n con la pretraducci\u00f3n y redacta normas; tambi\u00e9n consolida normas y corrige avisos.',
@@ -92,7 +92,9 @@ const T = {
       '**Al copiar, descargar o enviar a DeepL Assistant** con t\u00e9rminos pendientes, Pretraducir pregunta antes; puede seguir igualmente.'] ] },
   'pretrad-tags': { t: 'Tabla de etiquetas', b: [
     'Cada nombre que se oculta a la IA, con su forma espa\u00f1ola. Lo \u00abPor decidir\u00bb no tiene forma todav\u00eda: escr\u00edbala aqu\u00ed, con su art\u00edculo si lo lleva (\u00abla Oficina\u2026\u00bb da g\u00e9nero y n\u00famero).',
-    ['Lo que escribe se guarda solo, pasa a su glosario de etiquetas y se aplica a las pretraducciones que a\u00fan no ha revisado (sin IA).',
+    ['**Desenmascarar**: pulse una etiqueta en el texto de la tanda y elija \u00abNo enmascarar\u00bb. Lo desenmascarado queda en \u00abNo se enmascaran\u00bb, con \u00abvolver a enmascarar\u00bb.',
+      '**Enmascarar algo m\u00e1s**: selecci\u00f3nelo con el rat\u00f3n en el texto.',
+      'Lo que escribe se guarda solo, pasa a su glosario de etiquetas y se aplica a las pretraducciones que a\u00fan no ha revisado (sin IA).',
       'Al guardar su revisi\u00f3n, Pretraducir aprende las formas espa\u00f1olas que puso a los nombres (tambi\u00e9n a los que estaban por decidir) y las aplica igual; puede deshacerlo.'] ] },
   'pretrad-review': { t: 'Revisar en UMBRA', b: [
     'Abre el documento en UMBRA como un proyecto de revisi\u00f3n: el original y, de cada segmento, su versi\u00f3n m\u00e1s reciente (la revisada o, si no, la pretraducci\u00f3n). No se env\u00eda nada a la IA.',

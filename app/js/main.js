@@ -557,6 +557,7 @@ function initPretradBridge() {
         await openModelMenu(_frameAnchor(d.rect), { moduleId: String(d.pickModel), role: d.role, title: d.title ? String(d.title) : '' });
       }
       if (d.go === 'settings') goSettings(d.sec ? String(d.sec) : 'providers');
+      if (d.sentLog) (await import('./ui/sent-view.js')).sentDialog();
       if (d.open === 'bitext') {
         await handleBitext(new File([String(d.text || '')], String(d.name || 'Pretraducir.txt'), { type: 'text/plain' }));
       }
