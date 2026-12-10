@@ -86,6 +86,14 @@ See `docs/ARQUITECTURA.md` (contracts between modules) and `docs/PROPUESTA.md` (
   net is its own check before sending (`fugasEnvio`: it stops and asks), so the frame sets no gateway net.
   UMBRA carries no manual (the owner's manual is private): the translator loads it once (.md, DeepL
   Assistant's copy or package, or a copy of the app).
+- **Pretraducir, terms "Por decidir"** (2026-12-10, `js/pretrad/borrador-sync.js`): a batch keeps, beside `borrador`,
+  the AI's answer with its tags (`borradorMk`), who each tag was per segment (`borradorEnt`: original form and forms, since
+  tag numbers change when the masker is rebuilt), the text that came out (`borradorSync`) and where pending terms landed
+  (`borradorPend`). `mkCambiar` (every change of the tag table, also what `etqDeRevision` learns) calls `resyncBorradores`:
+  each segment of a batch not yet revised whose draft still equals `borradorSync` is rebuilt from `borradorMk` (no AI);
+  a segment edited by hand is left alone. Batches without `borradorMk` (older ones) keep `mkFix`, which now also works
+  for a term that was pending (its table value was empty). Pending terms are amber in the draft (`mark.pend`), one notice
+  per batch links to their rows, and copy / download / DeepL Assistant ask first (`pendPreguntar`). `tests/pretrad-pend.e2e.mjs`.
 - All offsets (`start`, `end`) are measured on `para.text` of the document model.
 - Tags carry NO article any more (removed at the owner's request: it confused more than it helped):
   the same tag on both sides. `TAG_RE` still reads `{la ORGANO2}` in old texts and external answers.
