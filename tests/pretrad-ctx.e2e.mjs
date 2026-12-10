@@ -1,0 +1,111 @@
+#!/usr/bin/env node
+/**
+ * pretrad-ctx.e2e.mjs - Pretraducir: what the AI receives with each batch, and the simpler screen around it.
+ *   - the translator's model translation of the document goes WHOLE (not the last 12 segments of the economic context),
+ *     in the start of the prompt marked for the provider's cache for an hour;
+ *   - the entries of the DeepL Assistant glossaries found in the batch go as "Terminologia" (masked like the rest);
+ *   - each batch says what the AI received ("La IA recibio: ...").
+ * All the sentences are invented. Uses the mock provider. Exit code 1 on failure.
+ */
+
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { startServer } from '../tools/serve.mjs';
+import { startMockAI } from './mock-ai.mjs';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const OUT = path.join(HERE, 'out', 'pretrad-ctx');
+fs.mkdirSync(OUT, { recursive: true });
+
+let failures = 0;
+const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!cond) failures++; };
+
+const TOPICS = ['budget', 'review', 'office', 'plan', 'report', 'meeting', 'programme', 'strategy'];
+const MODEL = [];
+for (let i = 0; i < 60; i++) MODEL.push('Model sentence ' + i + ' on the ' + TOPICS[i % 8] + ' of the season.\tFrase modelo ' + i + ' sobre el tema ' + TOPICS[i % 8] + ' de la temporada.');
+const PENDING = [
+  'The committee discussed capacity-building in the region.', 'The members agreed on the timetable.',
+  'They asked for a shorter report.', 'Nothing else was decided.',
+  'The next meeting will be in the autumn.', 'The chair closed the session.'
+];
+
+async function main() {
+  const srv = await startServer({ port: 0 });
+  const mock = await startMockAI(8791);
+  const browser = await chromium.launch();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+    await page.goto('http://localhost:' + srv.port + '/app/index.html');
+    await page.waitForSelector('.modal', { timeout: 15000 });
+    await page.click('.modal-foot .btn');
+    await page.evaluate(async () => {
+      const reg = await import('/app/js/ai/registry.js');
+      const a = await reg.saveProvider({ name: 'Claude simulado', adapter: 'anthropic', baseUrl: 'http://localhost:8791/v1', trust: 'external', models: [{ id: 'claude-sim', label: 'Claude simulado' }] });
+      await reg.setApiKey(a.id, 'k');
+      await reg.setGeneralModel({ provider: a.id, model: 'claude-sim' });
+      await reg.setModuleModel('pretrad', 'deep', { provider: a.id, model: 'claude-sim' });
+      // The names read from the translator's DeepL Assistant glossaries (Ajustes de IA > DeepL Assistant).
+      const { openDB } = await import('/app/js/pretrad/db.js');
+      await openDB().doc('config/nombresDA').set({ L: [{ t: 'capacity-building', e: 'creaci\u00f3n de capacidad', w: 'Glosario' }, { t: 'peacebuilding', e: 'consolidaci\u00f3n de la paz', w: 'Glosario' }], fecha: Date.now() });
+    });
+    await page.click('.step[data-view="pretrad"]');
+    const f = await (await page.waitForSelector('#pretrad-frame', { timeout: 10000 })).contentFrame();
+    await f.waitForSelector('#tabs .tab', { timeout: 20000 });
+    await f.click('#tabs .tab[data-tab="doc"]');
+    await f.waitForSelector('[data-draft="n-nom"]', { timeout: 10000 });
+    await f.fill('[data-draft="n-nom"]', 'Contexto de prueba');
+    await f.fill('[data-draft="n-mod"]', MODEL.join('\n'));
+    await f.fill('[data-draft="n-pen"]', PENDING.join('\n'));
+    await f.fill('#n-tam', '3');
+    await f.click('[data-act="crear"]');
+    await f.waitForSelector('[data-act="pretrad"]', { timeout: 15000 });
+    mock.state.rules = [{ match: 'Segmentos que debes traducir ahora', echoSegments: true }];
+
+    const pretrad = async (id) => {
+      mock.state.log = [];
+      await f.click('[data-act="pretrad"][data-id="' + id + '"]');
+      const go = await f.waitForSelector('[data-act="mkRev"][data-v="ok"]', { timeout: 6000 }).catch(() => null);
+      if (go) { await f.waitForTimeout(500); await f.click('[data-act="mkRev"][data-v="ok"]', { timeout: 5000 }).catch(() => {}); }
+      await f.waitForFunction(() => !!document.querySelector('td.bor') && /\[ES\]/.test(document.querySelector('main').textContent) && !document.querySelector('[data-act="mkRev"]'), null, { timeout: 20000 });
+      await f.waitForTimeout(700);
+      return mock.state.log.filter(x => x.kind === 'anthropic').pop() || { prompt: '', body: {} };
+    };
+
+    // 1) The model translation goes whole, in the cached start of the prompt (one hour).
+    const first = (await f.$$eval('[data-act="pretrad"]', L => L.map(b => b.dataset.id)))[0];
+    const call = await pretrad(first);
+    const n = new Set(call.prompt.match(/Frase modelo \d+/g) || []).size;
+    ok(n === 60, 'The whole model translation goes to the AI in the economic context (' + n + ' of 60)');
+    const content = ((call.body && call.body.messages) || [])[0]?.content;
+    const cached = Array.isArray(content) ? content.find(c => c.cache_control) : null;
+    ok(!!cached && /Frase modelo 59/.test(cached.text) && cached.cache_control.ttl === '1h', 'It is inside the start marked for the cache, for an hour');
+    ok(/Mi traducci\u00f3n modelo de este documento/.test(call.prompt), 'Its heading says it is the model translation of the document');
+
+    // 2) The DeepL Assistant glossary entries found in the batch go as terminology; the others do not.
+    ok(/Terminolog\u00eda de mis glosarios/.test(call.prompt) && /capacity-building = creaci\u00f3n de capacidad/.test(call.prompt), 'A glossary term found in the batch goes with its Spanish form');
+    ok(!/peacebuilding/.test(call.prompt), 'A glossary term not in the batch does not go');
+
+    // 3) What the AI received, in one line.
+    const rx = await f.$eval('.tstat.rx', n => n.textContent).catch(() => '');
+    ok(/tu traducci\u00f3n modelo entera \(60 segmentos\)/.test(rx) && /1 t\u00e9rmino de tus glosarios de DeepL Assistant/.test(rx), 'The batch says what the AI received (' + rx + ')');
+
+    await page.screenshot({ path: path.join(OUT, 'batch.png') });
+    const real = errors.filter(e => !/favicon|ERR_|Failed to load resource/.test(e));
+    ok(!real.length, 'No page errors (' + real.slice(0, 3).join(' | ') + ')');
+  } finally {
+    await browser.close();
+    await mock.close();
+    await srv.close();
+  }
+  console.log(failures ? 'PRETRAD-CTX: ' + failures + ' FAILED' : 'PRETRAD-CTX: ALL PASSED');
+  process.exit(failures ? 1 : 0);
+}
+main().catch(e => { console.error(e); process.exit(1); });

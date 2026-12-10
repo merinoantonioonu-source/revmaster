@@ -1322,7 +1322,7 @@ const CAT_COL={NP:'pri',PER:'s2',NUM:'s1',FECHA:'s1',SIMB:'mute',URL:'mute',PAIS
 /* ---------- Comprobaci\u00f3n final antes de enviar ----------
    Solo en lo que se oculta (los segmentos, el contexto, tu parte revisada, lo aprendido y las listas de normas):
    Legacy, las referencias y los modelos de estilo se env\u00edan siempre tal cual. */
-const PARTE_TXT={segmentos:'los segmentos que se traducen',contexto:'el contexto que sigue',revisada:'tu parte revisada',aprendido:'lo aprendido del manual',listas:'la lista de normas'};
+const PARTE_TXT={segmentos:'los segmentos que se traducen',contexto:'el contexto que sigue',revisada:'tu parte revisada',aprendido:'lo aprendido del manual',listas:'la lista de normas',daTerminos:'los t\u00e9rminos de tus glosarios'};
 function fugasEnvio(partes,M){
   const out=[];if(!M||!partes)return out;
   for(const k of Object.keys(PARTE_TXT)){const txt=partes[k];if(!txt)continue;
@@ -2012,6 +2012,7 @@ function planTxt(m,p,raw){
 function siguientesLibres(t){const T=S.tandas.filter(x=>x.n>t.n).sort((a,b)=>a.n-b.n),o=[];for(const x of T){if(x.borrador||x.lote||x.modelo)break;o.push(x)}return o}
 /* Cu\u00e1nto de tu parte revisada va en modo econ\u00f3mico: 24.000 bytes, salvo que hayas aceptado el experimento (fase 6.4). */
 const revMax=()=>S.ajustes.experimento&&S.ajustes.experimento.revMax?S.ajustes.experimento.revMax:S.ajustes.revMax||24000;
+const MOD_MAX=150000;   // bytes of the model translation that go whole (about 37,000 tokens)
 const tamNuevo=()=>S.drafts['n-crec']?'crec':S.drafts['n-tam'];
 function chunk(n,tam){if(!n)return[];const k=Math.ceil(n/tam),sz=Math.ceil(n/k),o=[];for(let i=0;i<n;i+=sz)o.push([i,Math.min(sz,n-i)]);return o}
 /* Borra una tanda (o esa y todas las siguientes) y renumera lo que queda detr\u00e1s para que los segmentos sigan seguidos. */
@@ -2060,6 +2061,24 @@ async function crear(){
   }catch(e){flash('nuevo',e&&e.code==='quota_exceeded'?dbErr(e):'No se pudo crear el documento ('+(e&&e.code||'error')+').')}
 }
 
+/* The entries of the translator's DeepL Assistant glossaries (read with "Leer los nombres de mis glosarios") whose
+   English appears in these originals and that are not hidden behind a tag (those come back in Spanish on their own).
+   Each line goes masked like the document: a name in it is a tag. -> { txt, n } */
+function daTerminos(origs,M){
+  const L=(S.nombresDAcfg&&S.nombresDAcfg.L)||[];if(!L.length)return{txt:'',n:0};
+  const low=origs.join('\n').toLowerCase(),out=[],ya=new Set();let b=0;
+  const borde=c=>!c||!/[\p{L}\p{N}]/u.test(c);
+  for(const x of L){
+    const k=String(x.t||'').trim(),es=String(x.e||'').trim(),kl=k.toLowerCase();if(k.length<3||!es||ya.has(kl))continue;
+    let i=low.indexOf(kl),hit=false;
+    while(i>=0&&!hit){hit=borde(low[i-1])&&borde(low[i+kl.length]);i=low.indexOf(kl,i+1)}
+    if(!hit)continue;
+    if(M&&M.mask(k,'en')!==k&&!/\p{L}/u.test(Masker.sinEtiquetas(M.mask(k,'en'))))continue;   // a name already behind a tag
+    const l=`- ${M?M.mask(k,'en'):k} = ${M?M.mask(es,'es'):es}`;if(b+l.length>12000||out.length>=150)break;
+    out.push(l);ya.add(kl);b+=l.length+1;
+  }
+  return{txt:out.join('\n'),n:out.length};
+}
 /* ---------- Pretraducir ---------- */
 /* El env\u00edo, en dos bloques. A: lo que no cambia de una tanda a otra (instrucciones, formato, reglas del
    enmascaramiento y la prosa del manual), id\u00e9ntico car\u00e1cter a car\u00e1cter para aprovechar la cach\u00e9. B: lo de esta tanda. */
@@ -2071,19 +2090,28 @@ function buildPrompt(t,idxs,M0){
   for(const i of idxs)src[t.ini+i]=M.mask(t.origen[i],'en');
   const ex=Array.isArray(t.existente)?t.existente:null;
   const seg=idxs.map(i=>`<<<${t.ini+i}>>> ${src[t.ini+i]}`+(ex?`\n    ACTUAL: ${ex[i]?M.mask(ex[i],'es'):'(falta: trad\u00facelo)'}`:'')).join('\n');
-  let PV=S.tandas.filter(x=>x.n<t.n&&x.revisada).flatMap(x=>x.origen.map((o,i)=>({n:x.ini+i,o,e:x.revisada[i]}))),sel=false;
-  const RMX=revMax();
-  if(eco&&bytes(PV.map(x=>x.o+x.e).join(''))>RMX){
-    // Modo econ\u00f3mico: los \u00faltimos segmentos (continuidad) y los que m\u00e1s se parecen a esta tanda.
-    const tm=mkTM(PV.map(x=>x.o),PV.map(x=>x.e)),srcs=idxs.map(q),orden=[];
-    for(let i=PV.length-1;i>=Math.max(0,PV.length-12);i--)orden.push(i);
-    for(const x of srcs)for(const i of similares(x,2,tm))orden.push(i);
+  /* The translator's model translation of this document goes WHOLE (up to MOD_MAX), in the part the provider keeps in its
+     cache: it is the same for every batch. The batches revised since then are cut in economic mode, as before. */
+  const filas=X=>X.flatMap(x=>x.origen.map((o,i)=>({n:x.ini+i,o,e:x.revisada[i]})));
+  const MV=filas(S.tandas.filter(x=>x.modelo&&x.revisada).sort((a,b)=>a.n-b.n));
+  let PV=filas(S.tandas.filter(x=>!x.modelo&&x.n<t.n&&x.revisada)),sel=false,selM=false;
+  const elegir=(L,max)=>{
+    // The last segments (continuity) and those most like this batch.
+    const tm=mkTM(L.map(x=>x.o),L.map(x=>x.e)),srcs=idxs.map(q),orden=[];
+    for(let i=L.length-1;i>=Math.max(0,L.length-12);i--)orden.push(i);
+    for(const x of srcs)for(const i of similares(x,3,tm))orden.push(i);
     for(const q of terminos(srcs.join('\n')).slice(0,30))for(const i of buscarIdx(q,2,'en',tm))orden.push(i);
     const keep=new Set();let b=0;
-    for(const i of orden){if(keep.has(i))continue;const l=bytes(PV[i].o+PV[i].e)+8;if(b+l>RMX)break;keep.add(i);b+=l}
-    PV=PV.filter((_,i)=>keep.has(i));sel=true;
-  }
-  const prev=PV.map(x=>`${x.n}\t${M.mask(x.o,'en')}\t${M.mask(x.e,'es')}`);
+    for(const i of orden){if(keep.has(i))continue;const l=bytes(L[i].o+L[i].e)+8;if(b+l>max)break;keep.add(i);b+=l}
+    // Then the rest, in order, while there is room.
+    for(let i=0;i<L.length;i++){if(keep.has(i))continue;const l=bytes(L[i].o+L[i].e)+8;if(b+l>max)break;keep.add(i);b+=l}
+    return L.filter((_,i)=>keep.has(i));
+  };
+  if(bytes(MV.map(x=>x.o+x.e).join(''))>MOD_MAX){const L=elegir(MV,MOD_MAX);selM=L.length<MV.length;MV.splice(0,MV.length,...L)}
+  const RMX=revMax();
+  if(eco&&bytes(PV.map(x=>x.o+x.e).join(''))>RMX){PV=elegir(PV,RMX);sel=true}
+  const fila=x=>`${x.n}\t${M.mask(x.o,'en')}\t${M.mask(x.e,'es')}`,prev=PV.map(fila),prevM=MV.map(fila);
+  const daT=daTerminos(idxs.map(i=>t.origen[i]),M);
   const sig=S.tandas.find(x=>x.n===t.n+1);
   const ctx=sig?`## Contexto que sigue (no lo traduzcas)\n\n${sig.origen.slice(0,3).map(x=>M.mask(x,'en')).join('\n')}`:'';
   // Legacy sin repetir lo que ya va en las entradas del manual o en la parte revisada.
@@ -2099,19 +2127,29 @@ ${M0?'\n'+MK_REGLAS+'\n':''}
 
 ${MP.prosa}`;
   const entradas=(MP.tablas?`## Entradas del manual para este env\u00edo\n\n${MP.tablas}\n\n`:'')+(MP.aprendido?MP.aprendido.replace(/^---\s*/,'')+'\n\n':'');
-  const fixed=A+entradas+leyenda+seg+leg+rf+est+ctx;
+  let modeloM=prevM.join('\n');
+  const fixed=A+modeloM+entradas+leyenda+seg+leg+rf+est+ctx+daT.txt;
   const budget=230000-bytes(fixed);
   let modelo=prev.join('\n');
   if(bytes(modelo)>budget){const acc=[];let b=0;for(let i=prev.length-1;i>=0;i--){const l=bytes(prev[i])+1;if(b+l>budget)break;acc.unshift(prev[i]);b+=l}modelo='(Solo los segmentos revisados m\u00e1s recientes.)\n'+acc.join('\n')}
+  const DM=MV.length?`
+# DOCUMENTO${M0?'':': '+d.nombre}
+
+## Mi traducci\u00f3n modelo de este documento (n\u00ba TAB original TAB mi traducci\u00f3n). Es el primer modelo: coherencia interna, terminolog\u00eda y estilo.${selM?' Es una selecci\u00f3n: los segmentos m\u00e1s parecidos a los de esta tanda y los m\u00e1s recientes.':''}
+
+${modeloM}
+`:'';
   const B=`
 # PARA ESTA TANDA
 ${tools?`\nSi necesitas comprobar algo que no est\u00e9 en las coincidencias de abajo, usa ${rf||est?'las herramientas buscar_referencias y buscar_legacy (puedes llamar a las dos a la vez)':'la herramienta buscar_legacy'} una sola vez, con todas las consultas juntas.\n`:''}
-${entradas}${leyenda?leyenda+'\n\n':''}# DOCUMENTO${M0?'':': '+d.nombre}
+${entradas}${leyenda?leyenda+'\n\n':''}${MV.length?'':`# DOCUMENTO${M0?'':': '+d.nombre}\n\n`}## ${MV.length?'Tandas de este documento ya revisadas por m\u00ed despu\u00e9s (n\u00ba TAB original TAB mi revisi\u00f3n). Tambi\u00e9n son modelo':'Parte ya traducida y revisada por m\u00ed (n\u00ba TAB original TAB mi traducci\u00f3n). Es el primer modelo: coherencia interna'}.${sel?' Es una selecci\u00f3n: los segmentos m\u00e1s recientes y los m\u00e1s parecidos a los de esta tanda.':''}
 
-## Parte ya traducida y revisada por m\u00ed (n\u00ba TAB original TAB mi traducci\u00f3n). Es el primer modelo: coherencia interna.${sel?' Es una selecci\u00f3n: los segmentos m\u00e1s recientes y los m\u00e1s parecidos a los de esta tanda.':''}
+${modelo||(MV.length?'(Todav\u00eda ninguna.)':'(Todav\u00eda no hay ninguna parte revisada.)')}
+${daT.txt?`
+## Terminolog\u00eda de mis glosarios (DeepL Assistant): \u00fasala siempre que aparezca el t\u00e9rmino
 
-${modelo||'(Todav\u00eda no hay ninguna parte revisada.)'}
-${est?`
+${daT.txt}
+`:''}${est?`
 ## Otras traducciones m\u00edas que debes imitar (modelo de estilo: copia la manera, no el contenido)
 
 \u0001E\u0001
@@ -2137,10 +2175,15 @@ Responde con el formato de \u00abFORMATO DE LA RESPUESTA\u00bb, del principio.`;
   /* The parts as the gateway sends them: the translator's Legacy and references (and the style models among them)
      as they are, the owner's exception; everything else is the masked document, watched by the net. */
   const ABIERTAS={'\u0001E\u0001':['style',est],'\u0001R\u0001':['refs',rf],'\u0001L\u0001':['legacy',leg]};
-  const parts=[{kind:'fixed',text:A}];
+  const parts=[{kind:'fixed',text:A}];if(DM)parts.push({kind:'masked',text:DM});
   for(const x of B.split(/(\u0001[ERL]\u0001)/)){if(!x)continue;const o=ABIERTAS[x];parts.push(o?{kind:o[0],text:o[1]}:{kind:'masked',text:x})}
-  const partes={instrucciones:INSTR,formato:FMT,reglasMascara:M0?MK_REGLAS:'',manual:MP.prosa,entradas:MP.tablas,aprendido:MP.aprendido,leyenda,revisada:modelo,estilo:est,referencias:rf,legacy:leg,segmentos:seg,contexto:ctx};
-  return{prompt:parts.map(p=>p.text).join(''),bloqueA:A,src,tools,partes,parts};
+  const partes={instrucciones:INSTR,formato:FMT,reglasMascara:M0?MK_REGLAS:'',manual:MP.prosa,entradas:MP.tablas,aprendido:MP.aprendido,leyenda,revisada:(DM?DM+'\n':'')+modelo,daTerminos:daT.txt,estilo:est,referencias:rf,legacy:leg,segmentos:seg,contexto:ctx};
+  const filasTabla=x=>(String(x||'').match(/^\|.*\|\s*$/gm)||[]).length-2*(String(x||'').match(/^\|\s*:?-{3,}/gm)||[]).length;
+  const rx={mod:MV.length?[MV.length,S.tandas.filter(x=>x.modelo).reduce((a,x)=>a+x.origen.length,0)]:null,
+    rev:[PV.length,S.tandas.filter(x=>!x.modelo&&x.n<t.n&&x.revisada).reduce((a,x)=>a+x.origen.length,0)],
+    man:Math.max(0,filasTabla(MP.tablas)),apr:(MP.aprendido.match(/^### /gm)||[]).length+Math.max(0,filasTabla(MP.aprendido)),
+    da:daT.n,leg:(leg.match(/^\[/gm)||[]).length,est:(est.match(/^### /gm)||[]).length,ref:(rf.match(/^### /gm)||[]).length};
+  return{prompt:parts.map(p=>p.text).join(''),bloqueA:A,src,tools,partes,parts,cacheParts:DM?2:0,rx};
 }
 function parseOut(text){
   const parts=text.split(/^\s*={3,}\s*NOTAS\s*={3,}\s*$/m),map=new Map();
@@ -2174,7 +2217,7 @@ async function aplicarRespuesta(t,idxs,text,o){
   const ntMk=o.soloFaltan&&t.notasMk?t.notasMk+(notasMk?'\n\n'+notasMk:''):notasMk;
   const mkF=keepMk?{borradorMk:mkA,borradorEnt:entA,borradorSync:syA,borradorPend:pdA}:{borradorMk:null,borradorEnt:null,borradorSync:null,borradorPend:null};
   const nOcultos=masked?new Set(Object.values(o.srcTags||{}).flatMap(x=>String(x||'').split(',').filter(Boolean).map(z=>Masker.tagBase(z)))).size:0;
-  await db.doc(tp(t)).update({borrador:b,...mkF,envio:{mk:masked,n:nOcultos,f:Date.now()},notas:nt,notasMk:ntMk,estado:t.revisada?t.estado:'pretraducida',fBorrador:Date.now(),pre:{modelo:(o.mo&&(o.mo.model||TIER_ID[o.mo.modelTier]))||'',esfuerzo:S.ajustes.esfuerzo||'',contexto:ECO()?'eco':'full',notas:S.ajustes.notas||'breves',revMax:revMax()},tokEnv:o.usage?o.usage.in:Math.round(String(o.prompt||'').length/3),tokSal:o.usage?o.usage.out:0,tokReal:!!o.usage,ctxModo:o.ctx||(ECO()?'econ\u00f3mico':'completo'),modeloIA:o.q.conf?NOMBRE_MOD(o.q.resp):o.q.txt,modeloConf:!!o.q.conf,esfuerzoIA:ESF_TXT[o.mo&&o.mo.effort]||'el habitual',dur:o.dur,durPrim:o.durPrim||o.dur,diferido:!!o.lote,lote:null});
+  await db.doc(tp(t)).update({borrador:b,...mkF,envio:{mk:masked,n:nOcultos,f:Date.now(),...(o.rx?{rx:o.rx}:{})},notas:nt,notasMk:ntMk,estado:t.revisada?t.estado:'pretraducida',fBorrador:Date.now(),pre:{modelo:(o.mo&&(o.mo.model||TIER_ID[o.mo.modelTier]))||'',esfuerzo:S.ajustes.esfuerzo||'',contexto:ECO()?'eco':'full',notas:S.ajustes.notas||'breves',revMax:revMax()},tokEnv:o.usage?o.usage.in:Math.round(String(o.prompt||'').length/3),tokSal:o.usage?o.usage.out:0,tokReal:!!o.usage,ctxModo:o.ctx||(ECO()?'econ\u00f3mico':'completo'),modeloIA:o.q.conf?NOMBRE_MOD(o.q.resp):o.q.txt,modeloConf:!!o.q.conf,esfuerzoIA:ESF_TXT[o.mo&&o.mo.effort]||'el habitual',dur:o.dur,durPrim:o.durPrim||o.dur,diferido:!!o.lote,lote:null});
   if(keepMk)try{await resyncBorradores([{...t,borrador:b,revisada:t.revisada,...mkF}],o.M||null)}catch(e){}
   const aviso=falt?`Faltan ${falt} segmentos en la respuesta: pulsa \u00abCompletar los que faltan\u00bb.`:malEt.length?`Revisa los segmentos ${malEt.join(', ')}: alguna etiqueta del enmascaramiento no se ha respetado.`:o.truncated?'La respuesta se cort\u00f3 antes de terminar: revisa el final.':o.lote?'Ha llegado la pretraducci\u00f3n diferida.':'';
   const nota=(S.notaEnvio||{})[t.id];if(S.notaEnvio)delete S.notaEnvio[t.id];
@@ -2205,7 +2248,7 @@ async function pretraducir0(t,soloFaltan,op={}){
     const M=await getMasker();
     const diferido=S.ajustes.envio==='diferido'&&aiDefer();
     if(diferido&&S.ajustes.contexto==='full')S.ajustes={...S.ajustes,contexto:'eco'};
-    const{prompt,src,partes,parts}=buildPrompt(t,idxs,M);
+    const{prompt,src,partes,parts,cacheParts,rx}=buildPrompt(t,idxs,M);
     if(M&&!op.sinComprobar){const F=fugasEnvio(partes,M);if(F.length)return pararPorFugas(t.id,F,sin=>pretraducir(t,soloFaltan,{sinComprobar:sin}))}
     S.comprobado={...(S.comprobado||{}),[t.id]:!!M&&!op.sinComprobar};
     const tools=diferido?false:buildPrompt.lastTools;
@@ -2223,12 +2266,14 @@ async function pretraducir0(t,soloFaltan,op={}){
     S.run.msg='La IA est\u00e1 leyendo el manual y las referencias\u2026';updRun();
     const t0=Date.now();let tPrim=0;
     const opts={signal:ctl.signal,...mo,parts,onText:({text})=>{if(!tPrim)tPrim=Date.now()-t0;const n=(text.match(/^\s*<<<\d+>>>/gm)||[]).length;if(n){S.run.msg=`Traduciendo: ${n} de ${idxs.length} segmentos`;updRun()}}};
-    // Cach\u00e9 del bloque fijo solo si despu\u00e9s viene otra tanda de la serie.
-    if(S.cola&&S.cola.ids.length)opts.cacheParts=1;
+    // The model translation of the document is the same in every batch: cached for an hour (read at about a tenth of the
+    // price). Without one, the fixed block only, and only if another batch of the series comes next.
+    if(cacheParts)Object.assign(opts,{cacheParts,cacheTtl:'1h'});
+    else if(S.cola&&S.cola.ids.length)opts.cacheParts=1;
     if(tools)opts.tools=refsActivas().length?[toolRefs(M||mkIdent),toolLegacy(M||mkIdent)]:[toolLegacy(M||mkIdent)];
     const r=await sample.pretranslate(opts),dur=Date.now()-t0;
     S.run=null;
-    return await aplicarRespuesta(t,idxs,r.text,{partes,M,srcTags,soloFaltan,truncated:r.truncated,usage:r.usage,mo,q:quienResp(mo,r),dur,durPrim:tPrim||dur,prompt});
+    return await aplicarRespuesta(t,idxs,r.text,{partes,M,srcTags,soloFaltan,truncated:r.truncated,usage:r.usage,mo,q:quienResp(mo,r),dur,durPrim:tPrim||dur,prompt,rx});
     return;
   }catch(e){if(!(e&&e.code==='cancelled'))aviso=errMsg(e)}
   S.run=null;S.flash[t.id]=aviso;render();
@@ -2876,8 +2921,24 @@ function estadoEnvio(t){
   if(t.borrador&&t.dur>=1000)P.push(t.diferido?`lleg\u00f3 en ${seg(t.dur)}`:`${seg(t.dur)}`);
   if(t.borrador&&t.tokEnv)P.push(`${t.tokReal?'':'\u2248 '}${fN(t.tokEnv)} \u2192 ${fN(t.tokSal||0)} tokens`);
   P.push(`contexto ${t.borrador&&t.ctxModo?esc(t.ctxModo):ECO()?'econ\u00f3mico':'completo'}`);
-  P.push(`${nRefs?nRefs+' referencia'+(nRefs>1?'s':''):'sin referencias'} <button class="lnk" data-act="view" data-v="refs">${nRefs?'Ver':'A\u00f1adir'}</button>`);
-  return`<div class="tstat">${P.join('<span class="dot">\u00b7</span>')}<span class="fin">${t.borrador&&x?`<button class="lnk" data-act="verEnviado" data-id="${esc(t.id)}">Ver lo enviado</button>`:''}${hb('pretrad-privacy')}</span></div>`;
+  const rx=t.borrador&&x&&x.rx;
+  if(!rx)P.push(`${nRefs?nRefs+' referencia'+(nRefs>1?'s':''):'sin referencias'} <button class="lnk" data-act="view" data-v="refs">${nRefs?'Ver':'A\u00f1adir'}</button>`);
+  return`<div class="tstat">${P.join('<span class="dot">\u00b7</span>')}<span class="fin">${t.borrador&&x?`<button class="lnk" data-act="verEnviado" data-id="${esc(t.id)}">Ver lo enviado</button>`:''}${hb('pretrad-privacy')}</span></div>${rx?`<div class="tstat rx"><b>La IA recibi\u00f3:</b> ${rxTxt(rx)}</div>`:''}`;
+}
+/* What a batch's prompt carried, in words: how much of the model translation, the revisions, the manual, the learnt
+   rules, the DeepL Assistant glossaries, Legacy and the references. */
+function rxTxt(r){
+  const P=[],cuanto=(a,b)=>a>=b?fN(b):`<span class="amb">${fN(a)} de ${fN(b)}</span>`;
+  if(r.mod)P.push(`tu traducci\u00f3n modelo ${r.mod[0]>=r.mod[1]?'entera ('+fN(r.mod[1])+' segmentos)':cuanto(r.mod[0],r.mod[1])+' segmentos'}`);
+  else P.push('<span class="amb">ninguna traducci\u00f3n modelo</span>');
+  if(r.rev&&r.rev[1])P.push(`tus revisiones (${cuanto(r.rev[0],r.rev[1])} segmentos)`);
+  if(r.man)P.push(`${fN(r.man)} entradas del manual`);
+  if(r.apr)P.push(`${fN(r.apr)} normas y t\u00e9rminos aprendidos`);
+  if(r.da)P.push(`${fN(r.da)} t\u00e9rmino${r.da>1?'s':''} de tus glosarios de DeepL Assistant`);
+  if(r.leg)P.push(`${fN(r.leg)} coincidencia${r.leg>1?'s':''} de Legacy`);
+  if(r.est)P.push(`${r.est} modelo${r.est>1?'s':''} de estilo`);
+  if(r.ref)P.push(`${r.ref} referencia${r.ref>1?'s':''}`);
+  return P.join(' \u00b7 ');
 }
 /* What went to the AI with this batch, in one line: masked or not, how many names it did not see. */
 function selloEnvio(t){

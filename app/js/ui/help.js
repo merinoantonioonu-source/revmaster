@@ -78,13 +78,14 @@ const T = {
       '**Su manual y sus normas**: tal cual; lo aprendido de un documento, enmascarado.',
       '**Traducir nombres**: solo la lista de nombres de organismos, \u00f3rganos, cargos, pa\u00edses y lugares, desordenada y con nombres de relleno; nunca personas ni el texto.',
       '**Sin enmascarar**: un documento ya publicado puede ir con su texto real. Cada documento nuevo empieza enmascarado y se pregunta antes de desactivarlo.'],
+    'Con cada tanda va tambi\u00e9n la terminolog\u00eda de sus glosarios de DeepL Assistant que aparece en ella (le\u00edda con \u00abTraer los nombres de mis glosarios\u00bb), enmascarada como el resto. Debajo de la tanda, \u00abLa IA recibi\u00f3\u00bb dice cu\u00e1nto llev\u00f3 de cada cosa.',
     'Cada tanda pretraducida lo dice en una l\u00ednea verde (\u00abEnviado enmascarado: la IA no vio N datos ocultos\u00bb) o roja (sin enmascarar). \u00abVer lo enviado\u00bb muestra el texto exacto; tambi\u00e9n est\u00e1 en Lo enviado a la IA.'] },
   'pretrad-models': { t: 'Modelos de Pretraducir', b: [
     ['**Pretraducir con**: el modelo que traduce las tandas; el m\u00e1s fuerte que tenga. Con Claude, en el contexto **Completo**, la IA puede buscar en su Legacy y en sus referencias.',
       '**Aprender con**: el que compara su revisi\u00f3n con la pretraducci\u00f3n y redacta normas; tambi\u00e9n consolida normas y corrige avisos.',
       '**Traducir nombres con**: el que propone la forma espa\u00f1ola de los nombres sin propuesta.',
       'Sin modelo propio, cada tarea usa el general de Ajustes \u203a Proveedores y modelos. Los proveedores y las claves son los de UMBRA.',
-      '**Esfuerzo**: cu\u00e1nto razona el modelo (se cobra como salida). **Contexto econ\u00f3mico**: solo lo relevante para la tanda. **Env\u00edo diferido**: la mitad de precio, pero tarda (hasta 24 horas); Pretraducir lo recoge sola mientras est\u00e1 abierta. Con Claude no se puede desde el navegador (su API de lotes no acepta llamadas de una p\u00e1gina web): se env\u00eda de forma inmediata.'] ] },
+      '**Esfuerzo**: cu\u00e1nto razona el modelo (se cobra como salida). **Contexto econ\u00f3mico**: de Legacy, las referencias y las tandas revisadas, solo lo relevante para la tanda; su traducci\u00f3n modelo del documento va siempre entera (hasta unos 150 KB) y, con Claude, se guarda una hora en la cach\u00e9 del proveedor: desde la segunda tanda se cobra a una d\u00e9cima parte. **Env\u00edo diferido**: la mitad de precio, pero tarda (hasta 24 horas); Pretraducir lo recoge sola mientras est\u00e1 abierta. Con Claude no se puede desde el navegador (su API de lotes no acepta llamadas de una p\u00e1gina web): se env\u00eda de forma inmediata.'] ] },
   'pretrad-adapt': { t: 'Adaptar una traducci\u00f3n existente', b: [
     'Para una traducci\u00f3n hecha en otro sitio (otra persona, un motor, una versi\u00f3n anterior): la IA la adapta a su estilo en lugar de traducir desde cero.',
     ['En una tanda sin pretraducir, **Adaptar una traducci\u00f3n existente\u2026**: pegue el bitexto o solo la columna en espa\u00f1ol, una l\u00ednea por segmento, y **Guardar**.',

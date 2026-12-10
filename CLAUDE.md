@@ -106,6 +106,13 @@ See `docs/ARQUITECTURA.md` (contracts between modules) and `docs/PROPUESTA.md` (
   A batch (proposal A, 2026-12-10): `barraTanda` (the next action, the other ways out under v, the rest under ..., menus
   are `details.dd`), `estadoEnvio` (one grey line: masked, model, time, tokens, context, references) and the three steps as
   tabs (`S.tabT`, act `tabT`); tests open a menu or a tab before clicking inside it.
+- **Pretraducir, what the AI receives** (2026-12-10, `buildPrompt` in `js/pretrad/app.js`): the model translation of the
+  document (`t.modelo` batches) goes WHOLE (up to `MOD_MAX`, 150 KB) as the second part of the prompt, right after the fixed
+  block, and both are marked for the provider's cache for an hour (`cacheParts: 2`, `cacheTtl: '1h'`, passed by the gateway
+  to the Anthropic `cache_control`). The economic context cuts only Legacy, the references and the batches revised later
+  (`revMax`, then the rest in order while there is room). `daTerminos`: the entries of the DeepL Assistant glossaries
+  (`config/nombresDA`) found in the batch, not already behind a tag, go masked as "Terminologia". Each batch stores what it
+  carried (`envio.rx`) and shows it under the status line ("La IA recibio: ..."). `tests/pretrad-ctx.e2e.mjs`.
 - All offsets (`start`, `end`) are measured on `para.text` of the document model.
 - Tags carry NO article any more (removed at the owner's request: it confused more than it helped):
   the same tag on both sides. `TAG_RE` still reads `{la ORGANO2}` in old texts and external answers.

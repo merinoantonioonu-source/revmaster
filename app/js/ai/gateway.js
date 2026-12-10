@@ -100,6 +100,7 @@ export async function callAI(opts) {
       // Pretraducir only: the answer as it is written, the cached start and its own searches.
       onText: typeof o.onText === 'function' ? o.onText : undefined,
       cachePrefix: o.cachePrefix || undefined,
+      cacheTtl: o.cachePrefix && o.cacheTtl === '1h' ? '1h' : undefined,
       tools: o[PRETRAD_PROMPT] && Array.isArray(o.tools) && o.tools.length ? o.tools : undefined
     });
   } catch (e) {

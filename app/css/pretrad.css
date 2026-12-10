@@ -187,6 +187,7 @@ button.lnk{background:none;border:0;padding:0;min-height:0;font:inherit;color:va
 .tstat .ok{color:var(--s3);font-weight:600}.tstat .no{color:var(--bad);font-weight:600}.tstat .dot{color:#a6abb8}
 .tstat .fin{margin-left:auto;display:flex;gap:6px;align-items:center}
 .tstat button.lnk{color:var(--pri);font-weight:600}
+.tstat.rx{display:block;border-top:0;padding-top:0;margin-top:-1px}.tstat.rx b{color:var(--ink);font-weight:600}.tstat .amb{color:#9a5b00;font-weight:600}
 .ttabs{display:flex;gap:2px;padding:0 20px;border-bottom:1px solid var(--line)}
 .ttab{display:flex;align-items:center;gap:8px;background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;padding:12px 14px 10px;min-height:48px;font-size:15px;color:var(--mute)}
 .ttab:hover:not(:disabled){border-color:transparent;border-bottom-color:var(--line);color:var(--ink)}
