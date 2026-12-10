@@ -81,9 +81,21 @@ async function _send(url, init, name) {
   } catch (e) {
     if (e && e.name === 'AbortError') throw _err('ABORTED', 'Llamada cancelada.');
     if (e && e.name === 'TimeoutError') throw _err('TIMEOUT', name + ' no ha respondido a tiempo.');
-    throw _err('NETWORK', NETWORK_MSG(name), { url });
+    // A failed call to a provider that answers a probe (the connection test works) was cut on the way: most
+    // often a request too big for it or a program between the browser and the provider (antivirus, the
+    // organization's proxy, a VPN, an extension). Say so, with the size of what was sent.
+    const size = init && typeof init.body === 'string' ? init.body.length : 0;
+    try { console.warn('UMBRA: llamada fallida a ' + name, url, Math.round(size / 1024) + ' KB', e); } catch (_) {}
+    if (size > 200000 && await _reachable(url)) {
+      throw _err('NETWORK', 'No ha llegado la llamada a ' + name + ', aunque ' + name + ' responde (la prueba de conexi\u00f3n funciona). ' +
+        'Esta petici\u00f3n pesaba ' + _peso(size) + ': puede que sea demasiado grande para el proveedor o que un programa entre el navegador y ' +
+        'el proveedor la haya cortado (antivirus, proxy de la organizaci\u00f3n, VPN o una extensi\u00f3n del navegador). Pruebe a enviar menos ' +
+        '(en Pretraducir: contexto econ\u00f3mico, menos referencias o tandas m\u00e1s peque\u00f1as) o desde otra red.', { url, size });
+    }
+    throw _err('NETWORK', NETWORK_MSG(name) + (size > 200000 ? ' La petici\u00f3n pesaba ' + _peso(size) + '.' : ''), { url, size });
   }
 }
+const _peso = (n) => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.round(n / 1024) + ' KB';
 
 async function _readError(res) {
   let detail = '';
