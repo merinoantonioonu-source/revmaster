@@ -92,7 +92,7 @@ async function _send(url, init, name) {
         'el proveedor la haya cortado (antivirus, proxy de la organizaci\u00f3n, VPN o una extensi\u00f3n del navegador). Pruebe a enviar menos ' +
         '(en Pretraducir: contexto econ\u00f3mico, menos referencias o tandas m\u00e1s peque\u00f1as) o desde otra red.', { url, size });
     }
-    throw _err('NETWORK', NETWORK_MSG(name) + (size > 200000 ? ' La petici\u00f3n pesaba ' + _peso(size) + '.' : ''), { url, size });
+    throw _err('NETWORK', NETWORK_MSG(name) + (size ? ' (Petici\u00f3n de ' + _peso(size) + (e && e.message ? '; el navegador dice: ' + String(e.message).slice(0, 120) : '') + '.)' : ''), { url, size });
   }
 }
 const _peso = (n) => n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.round(n / 1024) + ' KB';
