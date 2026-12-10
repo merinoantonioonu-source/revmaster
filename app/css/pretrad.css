@@ -212,3 +212,4 @@ button.lnk{background:none;border:0;padding:0;min-height:0;font:inherit;color:va
 .mpag{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 20px 0}
 @media(max-width:700px){.ufila{grid-template-columns:minmax(0,1fr)}.uacc{justify-content:flex-start}}
 .usa>summary .mal{color:#9a5b00;font-weight:600}
+button.lnk.mdl{color:var(--pri);text-decoration:none;font-weight:700}

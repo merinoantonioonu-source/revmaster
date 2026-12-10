@@ -81,6 +81,7 @@ const T = {
     'Con cada tanda va tambi\u00e9n la terminolog\u00eda de sus glosarios de DeepL Assistant que aparece en ella (le\u00edda con \u00abTraer los nombres de mis glosarios\u00bb), enmascarada como el resto. Debajo de la tanda, \u00abLa IA recibi\u00f3\u00bb dice cu\u00e1nto llev\u00f3 de cada cosa.',
     'Cada tanda pretraducida lo dice en una l\u00ednea verde (\u00abEnviado enmascarado: la IA no vio N datos ocultos\u00bb) o roja (sin enmascarar). \u00abVer lo enviado\u00bb muestra el texto exacto; tambi\u00e9n est\u00e1 en Lo enviado a la IA.'] },
   'pretrad-models': { t: 'Modelos de Pretraducir', b: [
+    'Se eligen en la l\u00ednea **IA** de la cabecera del documento (\u00abPretraduce\u00bb y \u00abaprende\u00bb, cada uno con su men\u00fa) o en **Ajustes de IA**; el de aprender, tambi\u00e9n junto a cada bot\u00f3n **Aprender**. El esfuerzo, el contexto y el env\u00edo est\u00e1n en **Ajustes de IA**.',
     ['**Pretraducir con**: el modelo que traduce las tandas; el m\u00e1s fuerte que tenga. Con Claude, en el contexto **Completo**, la IA puede buscar en su Legacy y en sus referencias.',
       '**Aprender con**: el que compara su revisi\u00f3n con la pretraducci\u00f3n y redacta normas; tambi\u00e9n consolida normas y corrige avisos.',
       '**Traducir nombres con**: el que propone la forma espa\u00f1ola de los nombres sin propuesta.',
