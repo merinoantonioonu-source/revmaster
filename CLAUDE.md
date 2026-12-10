@@ -119,6 +119,10 @@ See `docs/ARQUITECTURA.md` (contracts between modules) and `docs/PROPUESTA.md` (
   (each as what it is). The model view pages through its parts (`.mpag`); there is no "ver..." select any more.
   The header's AI line (`resumenIA`) is short: "Pretraduce X v · aprende Y v · enmascarado" (`btnModelo`, act `pickModel`);
   effort, context and sending live in "Ajustes de IA"; `btnModelo('pretradLearn')` also sits beside every Aprender button.
+  A batch: `.ddm` opens to the left and flips (`.r`) when it would leave the window (the `toggle` listener); the AI-free
+  checks show only with warnings ("N avisos"; silenced ones listed in `vAjustes`); `guardarRev` writes its errors to
+  `S.flash['rev:'+id]` (inside the tab), names where plain lines go out of step (compared with the draft) and aligns a
+  bitext by its original (missing segments keep the draft after a second press, `S.confirm='revf:'+id`).
 - All offsets (`start`, `end`) are measured on `para.text` of the document model.
 - Tags carry NO article any more (removed at the owner's request: it confused more than it helped):
   the same tag on both sides. `TAG_RE` still reads `{la ORGANO2}` in old texts and external answers.
