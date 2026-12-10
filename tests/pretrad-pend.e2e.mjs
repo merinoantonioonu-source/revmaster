@@ -33,7 +33,8 @@ const SEGMENTS = [
   'The Northern Audit Bureau will meet again in March.', 'Its next review covers the coastal provinces.',
   'The Northern Audit Bureau thanked the Eastbrook Council.', 'Its members met the Northern Audit Bureau twice.',
   'The Eastbrook Council approved the plan.', 'Nothing else changed in the coastal provinces.',
-  'The Westvale Agency opened an office.', 'Nothing new was said about it.'
+  'The Westvale Agency opened an office.', 'Nothing new was said about it.',
+  'The Ridgeport Forum met in the spring.', 'It adopted no decision.'
 ];
 
 async function main() {
@@ -68,10 +69,15 @@ async function main() {
     await f.waitForSelector('[data-act="pretrad"]', { timeout: 15000 });
     mock.state.rules = [{ match: 'Segmentos que debes traducir ahora', echoSegments: true }];
 
+    // The app repaints on its own (a document opened, a change saved): click by selector, again if it moved.
     const sel = async (id) => {
-      const b = await f.$('[data-act="sel"][data-id="' + id + '"]');
-      if (b) await b.click();
-      else { if (!(await f.$('[data-act="selGrp"][data-id="' + id + '"]'))) await f.click('[data-act="grp"]'); await f.click('[data-act="selGrp"][data-id="' + id + '"]'); }
+      for (let k = 0; k < 4; k++) {
+        try {
+          if (await f.$('[data-act="sel"][data-id="' + id + '"]')) await f.click('[data-act="sel"][data-id="' + id + '"]', { timeout: 3000 });
+          else { if (!(await f.$('[data-act="selGrp"][data-id="' + id + '"]'))) await f.click('[data-act="grp"]', { timeout: 3000 }); await f.click('[data-act="selGrp"][data-id="' + id + '"]', { timeout: 3000 }); }
+          break;
+        } catch (e) { await f.waitForTimeout(400); }
+      }
       await f.waitForTimeout(200);
     };
     const pretrad = async (id) => {
@@ -212,6 +218,25 @@ async function main() {
     await f.click('.g-no [data-act="mkVolver"]');
     await f.waitForTimeout(800);
     ok(!(await f.$('.g-no')) && !!(await f.$('.mksegs [data-act="tkSel"][title*="Eastbrook"]')), '"volver a enmascarar" undoes it');
+    await f.click('[data-act="mkRev"][data-v="no"]').catch(() => {});
+
+    // 9) The tag table: a suggestion is in the row, to accept; a pending term can be left for later; the rest is under Mas.
+    await sel('t006');
+    await f.click('[data-act="revEtq"][data-id="t006"]');
+    await f.waitForSelector('.g-pend', { timeout: 8000 });
+    ok(!!(await f.$('.g-pend [data-act="etqLuego"][data-v="todas"]')) && !(await f.$('.g-pend > .tools [data-v="copiar"]')), 'Por decidir: "Dejar ... para despues"; Copiar para DeepL moved under Mas');
+    const rp = await f.$('tr[data-fila]:has(input[aria-label*="Ridgeport Forum"]) [data-act="etqLuego"]');
+    ok(!!rp, 'A pending row offers Aceptar, Despues and No enmascarar');
+    await rp.click();
+    await f.waitForTimeout(800);
+    ok(/Ridgeport Forum/.test(await f.$eval('.g-luego', n => n.textContent).catch(() => '')), 'Left for later: it moves to "Para despues"');
+    await f.click('[data-act="mkRev"][data-v="no"]').catch(() => {});
+    await f.click('[data-act="revEtq"][data-v="doc"]');
+    const sug = await f.waitForSelector('tr:has(input[aria-label*="Westvale Agency"]) .sug', { timeout: 8000 }).catch(() => null);
+    ok(!!sug && /tu traducci/.test(await sug.textContent()), 'A suggestion says where it comes from, in its row');
+    await f.click('tr:has(input[aria-label*="Westvale Agency"]) [data-act="etqOk"]');
+    await f.waitForTimeout(800);
+    ok(!(await f.$('tr:has(input[aria-label*="Westvale Agency"]) .sug')), 'Accepted: no longer a suggestion');
     await f.click('[data-act="mkRev"][data-v="no"]').catch(() => {});
 
     const real = errors.filter(e => !/favicon|ERR_CONNECTION_REFUSED|Failed to load resource/.test(e));
