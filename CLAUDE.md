@@ -101,6 +101,8 @@ See `docs/ARQUITECTURA.md` (contracts between modules) and `docs/PROPUESTA.md` (
   written in it with its origin; the rest under a button and Mas. A tag clicked in the batch's text offers No enmascarar.
   Each batch shows what went to the AI (`envio`, `selloEnvio`). `etqDeTraduccion` reads the tags' Spanish from a saved
   translation without AI (por confirmar). Claude direct has no deferred sending (no CORS on /v1/messages/batches).
+  "Adaptar al estilo" (`vAdaptar`, `t.existente`): an existing translation pasted into a batch goes, masked, beside each
+  segment (`ACTUAL:`) with everything a pretranslation sends; the AI makes the fewest changes; the answer is the draft.
 - All offsets (`start`, `end`) are measured on `para.text` of the document model.
 - Tags carry NO article any more (removed at the owner's request: it confused more than it helped):
   the same tag on both sides. `TAG_RE` still reads `{la ORGANO2}` in old texts and external answers.

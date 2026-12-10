@@ -361,7 +361,7 @@ async function getMasker(force,cfg){
   const srcs=S.tandas.flatMap(t=>t.origen);
   const M=Masker.create({gazetteer:gaz,cats:c.cats,terms:[...parseTerms(c.terms),...(c.extra||[]),...daTermsMk(c)],override:{...glosOver(),...mapaDe(c.auto),...(Array.isArray(c.over)?Object.fromEntries(c.over.map(x=>[x.f,x.v])):(c.over||{})),...daOverMk()},gram:Object.fromEntries((Array.isArray(c.gram)?c.gram:[]).map(x=>[x.f,x.v])),gramGlos:glosGram(),cortos:Array.isArray(c.cortos)?c.cortos:[],lexicon:S.lexico||null,conocidos:[...Object.keys(S.glosEtq||{}),...(S.nombresDA||[])],skip:String(c.skip||'').split('\n').filter(x=>!daDeForma(x)),srcLang:Masker.guessLang(srcs.slice(0,200).join(' '))});
   const items=[];
-  for(const t of S.tandas){for(const o of t.origen)items.push({text:o,lang:'en'});const es=t.revisada||t.borrador;if(es)for(const x of es)items.push({text:x||'',lang:'es',rev:!!t.revisada})}
+  for(const t of S.tandas){for(const o of t.origen)items.push({text:o,lang:'en'});const es=t.revisada||t.borrador;if(es)for(const x of es)items.push({text:x||'',lang:'es',rev:!!t.revisada});if(Array.isArray(t.existente)&&!t.revisada)for(const x of t.existente)items.push({text:x||'',lang:'es'})}
   M.prepare(items);
   return M;
 }
@@ -1104,8 +1104,8 @@ function vTanda(t){
   const nRefs=refsActivas().length,mkOn=mkCfg(curDoc()).on;
   // paso 1
   const c1=t.borrador?'done':'';
-  const a1=t.lote?'':`${falt?`<button class="pri" data-act="faltan" data-id="${esc(t.id)}"${busy?' disabled':''}>Completar los ${falt} que faltan</button>`:''}<button class="${t.borrador?'':'pri'}" data-act="pretrad" data-id="${esc(t.id)}"${busy||!sample?' disabled':''}>${t.borrador?'Volver a pretraducir':'Pretraducir esta tanda'}</button>${mkCfg(curDoc()).on&&Masker?`<button data-act="revEtq" data-id="${esc(t.id)}"${busy?' disabled':''}>Revisar etiquetas</button>`:''}${!t.borrador&&siguientesLibres(t).length&&!S.cola?`<button class="ghost" data-act="serie" data-id="${esc(t.id)}" aria-expanded="${S.serie===t.id?'true':'false'}"${busy||!sample?' disabled':''}>Esta y las siguientes\u2026</button>`:''}`;
-  const b1=`${previas.length&&!t.borrador?`<div class="msg">${previas.map(etq).join(', ')} a\u00fan no ${previas.length>1?'tienen':'tiene'} tu revisi\u00f3n: esta tanda se pretraducir\u00e1 sin lo que aprendas de ${previas.length>1?'ellas':'ella'}.</div>`:''}
+  const a1=t.lote?'':`${falt?`<button class="pri" data-act="faltan" data-id="${esc(t.id)}"${busy?' disabled':''}>Completar los ${falt} que faltan</button>`:''}<button class="${t.borrador?'':'pri'}" data-act="pretrad" data-id="${esc(t.id)}"${busy||!sample?' disabled':''}>${t.existente?(t.borrador?'Volver a adaptar':'Adaptar al estilo'):t.borrador?'Volver a pretraducir':'Pretraducir esta tanda'}</button>${!t.borrador&&!t.existente?`<button class="ghost" data-act="adpAbrir" data-id="${esc(t.id)}" aria-expanded="${S.adp===t.id?'true':'false'}">Adaptar una traducci\u00f3n existente\u2026</button>`:''}${mkCfg(curDoc()).on&&Masker?`<button data-act="revEtq" data-id="${esc(t.id)}"${busy?' disabled':''}>Revisar etiquetas</button>`:''}${!t.borrador&&siguientesLibres(t).length&&!S.cola?`<button class="ghost" data-act="serie" data-id="${esc(t.id)}" aria-expanded="${S.serie===t.id?'true':'false'}"${busy||!sample?' disabled':''}>Esta y las siguientes\u2026</button>`:''}`;
+  const b1=`${vAdaptar(t)}${previas.length&&!t.borrador?`<div class="msg">${previas.map(etq).join(', ')} a\u00fan no ${previas.length>1?'tienen':'tiene'} tu revisi\u00f3n: esta tanda se pretraducir\u00e1 sin lo que aprendas de ${previas.length>1?'ellas':'ella'}.</div>`:''}
 
    ${S.serie===t.id&&!S.cola?(()=>{const L=siguientesLibres(t),mx=Math.min(10,L.length+1),v=Math.min(mx,+S.drafts['serie-n']||Math.min(3,mx));return`<div class="confirm neutro"><label for="serie-n" style="margin:0">Pretraducir seguidas</label><select id="serie-n" data-draft="serie-n">${Array.from({length:mx-1},(_,i)=>i+2).map(n=>`<option value="${n}"${n===v?' selected':''}>${n} tandas</option>`).join('')}</select><span class="note">Esta y las siguientes, una tras otra; el principio del env\u00edo, com\u00fan a todas, se aprovecha de la cach\u00e9 del proveedor. Estas tandas no aprovechar\u00e1n lo que aprendas al revisar las anteriores.</span><span class="sp"></span><button data-act="serie" data-v="no">Cancelar</button><button class="pri" data-act="serie" data-v="ok" data-id="${esc(t.id)}">Empezar</button></div>`})():''}
    ${S.cola&&S.cola.doc===S.docId?`<div class="msg">Serie en marcha: ${S.cola.ids.length?`despu\u00e9s de esta, ${S.cola.ids.length} tanda${S.cola.ids.length>1?'s':''} m\u00e1s`:'es la \u00faltima'}. <button class="sm" data-act="serie" data-v="parar">Parar la serie</button></div>`:''}
@@ -2066,7 +2066,8 @@ function buildPrompt(t,idxs,M0){
   const q=i=>M0?Masker.sinEtiquetas(M.mask(t.origen[i],'en')):t.origen[i];
   const MP=manualPartes(eco?ctxManual(idxs.map(i=>t.origen[i]).join('\n')):null,M0);
   for(const i of idxs)src[t.ini+i]=M.mask(t.origen[i],'en');
-  const seg=idxs.map(i=>`<<<${t.ini+i}>>> ${src[t.ini+i]}`).join('\n');
+  const ex=Array.isArray(t.existente)?t.existente:null;
+  const seg=idxs.map(i=>`<<<${t.ini+i}>>> ${src[t.ini+i]}`+(ex?`\n    ACTUAL: ${ex[i]?M.mask(ex[i],'es'):'(falta: trad\u00facelo)'}`:'')).join('\n');
   let PV=S.tandas.filter(x=>x.n<t.n&&x.revisada).flatMap(x=>x.origen.map((o,i)=>({n:x.ini+i,o,e:x.revisada[i]}))),sel=false;
   const RMX=revMax();
   if(eco&&bytes(PV.map(x=>x.o+x.e).join(''))>RMX){
@@ -2120,7 +2121,9 @@ ${est?`
 
 \u0001L\u0001
 
-## Segmentos que debes traducir ahora
+${ex?`## Segmentos que debes adaptar ahora (el original y, en ACTUAL, la traducci\u00f3n que ya existe)
+
+No traduzcas desde cero: parte de la traducci\u00f3n ACTUAL de cada segmento y ad\u00e1ptala a mi estilo (el manual, mis normas, mi parte revisada, mis traducciones modelo, Legacy y mis referencias). Cambia solo lo que no siga mi estilo o mis normas, o lo que no diga lo mismo que el original; si un segmento ya est\u00e1 bien, c\u00f3pialo igual. Si falta la traducci\u00f3n actual de un segmento, trad\u00facelo. En las notas, resume qu\u00e9 tipo de cambios has hecho.`:'## Segmentos que debes traducir ahora'}
 
 ${seg}
 
@@ -2145,7 +2148,7 @@ async function aplicarRespuesta(t,idxs,text,o){
   const unm=o.M?(x=>o.M.unmask(x,'es')):o.map?(x=>String(x).replace(Masker.tagRe(),m=>o.map[m]??o.map[m.replace(/:[mf][sp]\}$/,'}')]??m)):(x=>x);
   const tagsDe=Masker.tagsDe;
   const masked=!!(o.M||o.map);
-  if(!o.lote)registrar(o.soloFaltan?'Completar segmentos':'Pretraducir',{docId:S.docId,doc:curDoc().nombre,tid:t.id,tanda:etq(t)},o.prompt,text.length,o.usage,o.mo,o.q,o.dur,false,o.partes);
+  if(!o.lote)registrar(o.soloFaltan?'Completar segmentos':t.existente?'Adaptar al estilo':'Pretraducir',{docId:S.docId,doc:curDoc().nombre,tid:t.id,tanda:etq(t)},o.prompt,text.length,o.usage,o.mo,o.q,o.dur,false,o.partes);
   else registrar((o.soloFaltan?'Completar segmentos':'Pretraducir')+' (diferido)',{docId:S.docId,doc:curDoc().nombre,tid:t.id,tanda:etq(t)},'',text.length,o.usage,o.mo,o.q,o.dur,true);
   const{map,notas:n0}=parseOut(text);
   const b=t.borrador?t.borrador.slice():t.origen.map(()=>''),malEt=[];let nArt=0;
@@ -2812,6 +2815,26 @@ async function daEnviar(t){
 }
 
 /* ---------- Copiar y descargar ---------- */
+/* ---------- Adapt an existing translation to the learnt style ----------
+   A translation made elsewhere (by another translator, an engine, an older version) is pasted into a batch; "Adaptar
+   al estilo" sends it with everything a pretranslation sends (manual, rules, your models, Legacy, references), masked
+   the same way, and asks for the fewest changes that make it follow your style. The answer is the batch's draft. */
+function vAdaptar(t){
+  if(t.borrador&&!t.existente)return'';
+  if(t.existente)return`<p class="note" style="margin-top:0">Traducci\u00f3n existente guardada (${t.existente.filter(Boolean).length} de ${t.origen.length} segmentos): ${t.borrador?'el borrador es su adaptaci\u00f3n a tu estilo':'\u00abAdaptar al estilo\u00bb la ajusta a tu manual, tus normas y tus modelos, con los menos cambios posibles'}. <button class="lnk" data-act="adpQuitar" data-id="${esc(t.id)}">Quitarla</button>${hb('pretrad-adapt')}</p>`;
+  if(S.adp!==t.id)return'';
+  return`<div class="card" style="margin:8px 0"><b>Adaptar una traducci\u00f3n existente</b>${hb('pretrad-adapt')}<p class="note" style="margin:4px 0">Pega la traducci\u00f3n que ya existe: el bitexto (original TAB traducci\u00f3n) o solo la columna en espa\u00f1ol, una l\u00ednea por segmento (${t.origen.length}). La IA la adaptar\u00e1 a tu estilo cambiando solo lo necesario; va enmascarada, como el original.</p><textarea rows="6" data-draft="adp-${esc(t.id)}" aria-label="Traducci\u00f3n existente" placeholder="Una l\u00ednea por segmento"></textarea><div class="row" style="margin-top:6px"><button class="sm ghost" data-act="adpAbrir" data-id="${esc(t.id)}">Cancelar</button><span class="sp"></span><button class="sm pri" data-act="adpGuardar" data-id="${esc(t.id)}">Guardar</button></div></div>`;
+}
+async function adpGuardar(t){
+  const txt=String(S.drafts['adp-'+t.id]||'').replace(/\r/g,'').replace(/\n+$/,'');
+  if(!txt.trim())return flash(t.id,'Pega primero la traducci\u00f3n existente.');
+  const lines=txt.split('\n');
+  if(lines.length!==t.origen.length)return flash(t.id,`La traducci\u00f3n tiene ${lines.length} l\u00edneas y la tanda ${t.origen.length}. Tiene que haber una por segmento, en el mismo orden.`);
+  const ex=lines.map(l=>{const i=l.indexOf('\t');return(i>=0?l.slice(i+1).split('\t')[0]:l).trim()});
+  try{await db.doc(tp(t)).update({existente:ex})}catch(e){return flash(t.id,'No se pudo guardar ('+(e&&e.code||'error')+').')}
+  delete S.drafts['adp-'+t.id];S.adp=null;
+  flash(t.id,'Traducci\u00f3n existente guardada. Pulsa \u00abAdaptar al estilo\u00bb para que la IA la ajuste a tu manual, tus normas y tus modelos.');
+}
 /* What went to the AI with this batch, in one line: masked or not, how many names it did not see. */
 function selloEnvio(t){
   const x=t.envio;if(!t.borrador||!x)return'';
@@ -3052,6 +3075,9 @@ document.addEventListener('click',async e=>{
       if(b.dataset.v==='todas'){const M=S.mkRevM;if(M)for(const e of M.list()){const o=origenEtq(e,c);if(o.pend&&!o.luego&&!valorEs(e))F.push(...e.forms)}}else F=JSON.parse(b.dataset.f||'[]');
       F=F.map(f=>String(f).toLowerCase());if(!F.length)break;
       await mkCambiar({luego:[...new Set([...(c.luego||[]),...F])]});flash(S.mkRev&&S.mkRev.tid||'doc',F.length===1?'Para despu\u00e9s: la pretraducci\u00f3n dejar\u00e1 el original, marcado en \u00e1mbar.':'Para despu\u00e9s: la pretraducci\u00f3n dejar\u00e1 los originales, marcados en \u00e1mbar.');break}
+    case'adpAbrir':S.adp=S.adp===id?null:id;render();break;
+    case'adpGuardar':await adpGuardar(T);break;
+    case'adpQuitar':try{await db.doc(tp(T)).update({existente:null})}catch(e){}flash(T.id,'Traducci\u00f3n existente quitada: la tanda se pretraduce desde cero.');break;
     case'tkSel':S.tkSel=b.dataset.v||null;S.mkSel='';render();break;
     case'etqIr':{S.tkSel=null;S.etqVer=b.dataset.v;render();const r=[...document.querySelectorAll('.mkrev .tkb')].find(x=>x.dataset.v===b.dataset.v);if(r){r.closest('tr').scrollIntoView({block:'center',behavior:'smooth'})}break}
     case'etqVer':S.etqVer=S.etqVer===b.dataset.v?null:b.dataset.v;render();break;

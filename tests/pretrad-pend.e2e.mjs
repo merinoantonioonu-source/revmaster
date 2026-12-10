@@ -34,7 +34,8 @@ const SEGMENTS = [
   'The Northern Audit Bureau thanked the Eastbrook Council.', 'Its members met the Northern Audit Bureau twice.',
   'The Eastbrook Council approved the plan.', 'Nothing else changed in the coastal provinces.',
   'The Westvale Agency opened an office.', 'Nothing new was said about it.',
-  'The Ridgeport Forum met in the spring.', 'It adopted no decision.'
+  'The Ridgeport Forum met in the spring.', 'It adopted no decision.',
+  'The members reviewed the budget in detail.', 'They made two recommendations.'
 ];
 
 async function main() {
@@ -248,6 +249,27 @@ async function main() {
     ok(/Por decidir \(\d+\)/.test(nm) && /Aceptadas \(\d+\)/.test(nm) && !!(await f.$('.subtab[data-v="manual"]')) && !!(await f.$('details.box [data-act="consolidar"]')),
       'Normas: Por decidir and Aceptadas, the Manual beside it, Consolidar under Mas');
     await f.click('#tabs .tab[data-tab="doc"]');
+
+    // 11) Adapting an existing translation to the learnt style: it goes masked beside each segment; the answer is the draft.
+    await sel('t007');
+    await f.click('[data-act="adpAbrir"][data-id="t007"]');
+    await f.fill('[data-draft="adp-t007"]', 'Los miembros revisaron el presupuesto con detalle.\nHicieron dos recomendaciones.');
+    await f.click('[data-act="adpGuardar"][data-id="t007"]');
+    await f.waitForTimeout(600);
+    ok(/Adaptar al estilo/.test(await f.$eval('[data-act="pretrad"][data-id="t007"]', b => b.textContent).catch(() => '')), 'Saved: the batch offers "Adaptar al estilo"');
+    mock.state.log = [];
+    mock.state.rules = [{ match: 'Segmentos que debes adaptar ahora', echoSegments: true }, { match: 'Segmentos que debes traducir ahora', echoSegments: true }];
+    await f.click('[data-act="pretrad"][data-id="t007"]');
+    const go2 = await f.waitForSelector('[data-act="mkRev"][data-v="ok"]', { timeout: 6000 }).catch(() => null);
+    if (go2) { await f.waitForTimeout(400); await f.click('[data-act="mkRev"][data-v="ok"]').catch(() => {}); }
+    // An earlier step left a learnt name in lower case ("consejo municipal de Eastbrook") in a revision: the safety
+    // check stops and asks, as it should; here the test sends anyway.
+    const fg = await f.waitForSelector('[data-act="fugaEnviar"]', { timeout: 4000 }).catch(() => null);
+    if (fg) await f.click('[data-act="fugaEnviar"]').catch(() => {});
+    await f.waitForFunction(() => /\[ES\] The members reviewed/.test(document.querySelector('main').textContent), null, { timeout: 20000 }).catch(() => {});
+    const call = mock.state.log.filter(x => x.kind === 'anthropic').pop() || { prompt: '' };
+    ok(/Segmentos que debes adaptar ahora/.test(call.prompt) && /ACTUAL: Los miembros revisaron el presupuesto con detalle\./.test(call.prompt), 'The existing translation goes beside each segment, with the instruction to adapt it');
+    ok(!!(await tanda('t007')).borrador, 'The answer becomes the batch\'s draft');
 
     const real = errors.filter(e => !/favicon|ERR_CONNECTION_REFUSED|Failed to load resource/.test(e));
     ok(!real.length, 'No page errors (' + real.slice(0, 3).join(' | ') + ')');
