@@ -1113,7 +1113,8 @@ function vTanda(t){
    ${tabla(t,t.revisada?['bor','rev']:['bor'])}
    ${t.revisada&&nCambios?`<p class="note">Los segmentos que cambiaste est\u00e1n marcados en \u00e1mbar.</p>`:''}
    ${t.notas?`<details class="box" open><summary>Notas de la pretraducci\u00f3n</summary><div class="notas">${esc(t.notas)}</div>${t.notasMk?`<p class="note" style="margin:6px 0 0">La IA escribi\u00f3 estas notas con etiquetas; tu navegador las cambia por los nombres para que se puedan leer.</p><details class="box"><summary>Ver las notas tal como las escribi\u00f3 la IA</summary><div class="notas">${esc(t.notasMk)}</div></details>`:''}</details>`:''}
-   ${S.enviado[t.id]?`<details class="box"><summary>Ver lo que se envi\u00f3 a la IA${S.enviado[t.id].includes('# ENMASCARAMIENTO')?' (enmascarado)':''}${S.comprobado&&S.comprobado[t.id]?' \u00b7 comprobado: ning\u00fan nombre oculto a la vista':''}</summary>${desglose((S.enviadoPartes||{})[t.id])}<pre class="man">${esc(S.enviado[t.id])}</pre></details>`:''}`:''}`;
+   ${selloEnvio(t)}
+   ${S.enviado[t.id]?`<details class="box"${S.verEnv===t.id?' open':''}><summary>Ver lo que se envi\u00f3 a la IA${S.enviado[t.id].includes('# ENMASCARAMIENTO')?' (enmascarado)':''}${S.comprobado&&S.comprobado[t.id]?' \u00b7 comprobado: ning\u00fan nombre oculto a la vista':''}</summary>${desglose((S.enviadoPartes||{})[t.id])}<pre class="man">${esc(S.enviado[t.id])}</pre></details>`:''}`:''}`;
   const enRev=S.mkRev&&S.mkRev.tid===t.id;
   let h=paso(1,enRev?'':c1,'Pretraducci\u00f3n',enRev?'Revisando el enmascaramiento':t.borrador?(falt?`Faltan ${falt} segmentos`:'Hecha'):'Pendiente',enRev?'':a1,enRev?vEtiquetas(t):b1);
   // paso 2
@@ -1694,7 +1695,7 @@ function vEtiquetas(t){
     const seg=i=>{const m=M.mask(t.origen[i],'en');let o='',p=0;
       for(const x of m.matchAll(Masker.tagRe())){const tag=Masker.tagBase(x[0]),e=byTag.get(tag);usados.add(tag);const col=CAT_COL[e?e.cat:'X']||'ink',pend=e&&(e.unk||origenEtq(e,c).baja);
         o+=posHtml(m.slice(p,x.index),m.slice(0,p));p=x.index+x[0].length;
-        o+=`<span class="tk${pend?' unk':''}${S.etqMarca===tag?' hl':''}" data-act="etqIr" data-v="${esc(tag)}" role="button" style="--k:var(--${col})" title="${e?esc(e.catTxt+': '+e.orig+' \u2192 '+(e.unk?'(sin forma espa\u00f1ola)':e.es)+' \u00b7 clic: verla en la lista'):''}">${real?esc(M.unmask(x[0],'en')):esc(x[0])}</span>`}
+        o+=`<span class="tk${pend?' unk':''}${S.etqMarca===tag||S.tkSel===tag?' hl':''}" data-act="tkSel" data-v="${esc(tag)}" role="button" style="--k:var(--${col})" title="${e?esc(e.catTxt+': '+e.orig+' \u2192 '+(e.unk?'(sin forma espa\u00f1ola)':e.es)+' \u00b7 clic: opciones, como no enmascararla'):''}">${real?esc(M.unmask(x[0],'en')):esc(x[0])}</span>`}
       return o+posHtml(m.slice(p),m.slice(0,p))};
     const numDe=i=>t.nums?t.nums[i]:t.ini+i;
     texto=idxs.map(i=>`<div class="mkseg${S.etqMarca&&M.mask(t.origen[i],'en').split(/[{}]/).some(x=>'{'+x+'}'===S.etqMarca||Masker.tagBase('{'+x+'}')===S.etqMarca)?' hl':''}"><span class="num">${numDe(i)}</span><span class="mktxt" data-mktxt="${i}">${seg(i)}</span></div>`).join('');
@@ -1717,8 +1718,9 @@ function vEtiquetas(t){
    ${X.busy?`<div class="running"><span><span class="spin"></span>${esc(X.busy)}</span><button class="sm" data-act="etqPend" data-v="stop">Detener</button></div>`:''}`;
   const accR=`<div class="tools"><span class="note">Resueltas sin preguntarte, a partir de tus datos.</span><span class="sp"></span><button class="sm ghost" data-act="etqPend" data-v="deshacer">Deshacer</button></div>`;
   const grupos=grupoEtq('Por decidir',P,c,M,true,accP,'g-pend',!!t)+grupoEtq('Resueltas solas',R,c,M,true,accR,'g-auto',!!t)+grupoEtq(t?'Ya resueltas':'Resueltas',V,c,M,!t&&!P.length,'','g-vistas',!!t)
-    +(quitados.length?`<details class="grupo g-no"><summary><b>No se enmascaran</b> (${quitados.length})</summary><p class="note">${quitados.map(x=>`\u00ab${esc(x)}\u00bb <button class="ghost sm" data-act="mkVolver" data-f="${esc(x)}">volver a enmascarar</button>`).join(' \u00b7 ')}</p></details>`:'');
-  const sel=t?`<div class="mkselbar">${S.mkSel?`<span>Enmascarar <b>\u00ab${esc(S.mkSel)}\u00bb</b> como</span><select id="mk-cat" aria-label="Tipo">${['NP','PER','ORG','LUGAR','PAIS','ORGANO','CARGO','X','NUM','FECHA','SIMB'].map(k=>`<option value="${k}"${(S.drafts['mk-cat']||'NP')===k?' selected':''}>${esc(k==='X'?'T\u00e9rmino (otro)':Masker.CAT_ES[k])}</option>`).join('')}</select><span>y reponer como</span><input type="text" id="mk-es" data-draft="mk-es" aria-label="Forma espa\u00f1ola" placeholder="(d\u00e9jalo vac\u00edo si a\u00fan no la sabes)" style="flex:1;min-width:160px"><button class="pri sm" data-act="mkAdd">Enmascarar</button><button class="sm" data-act="mkAdd" data-v="no">Cancelar</button>`:'<span class="note">Para ocultar algo m\u00e1s, selecci\u00f3nalo con el rat\u00f3n en el texto.</span>'}</div>`:'';
+    +(quitados.length?`<details class="grupo g-no" open><summary><b>No se enmascaran</b> (${quitados.length})</summary><p class="note">${quitados.map(x=>`\u00ab${esc(x)}\u00bb <button class="ghost sm" data-act="mkVolver" data-f="${esc(x)}">volver a enmascarar</button>`).join(' \u00b7 ')}</p></details>`:'');
+  const tkE=t&&S.tkSel&&!S.mkSel?byTag.get(S.tkSel):null,tkDa=tkE&&daDe(tkE);
+  const sel=t?`<div class="mkselbar">${tkE?`<span><span class="tk" style="--k:var(--${CAT_COL[tkE.cat]||'ink'})">${esc(tkE.tag)}</span> <b>\u00ab${esc(tkE.orig)}\u00bb</b> (${esc(tkE.catTxt)}) \u2192 ${tkE.unk?'<em>por decidir</em>':esc(tkE.es)}</span><span class="sp"></span>${tkDa?'<span class="note">Viene de DeepL Assistant: para no enmascararla, qu\u00edtala all\u00ed</span>':`<button class="sm dan" data-act="mkQuitar" data-f="${esc(JSON.stringify(tkE.forms))}" data-u="${tkE.user?1:''}" title="Deja de ocultarlo a la IA en todo el documento. Se puede deshacer en \u00abNo se enmascaran\u00bb">No enmascarar</button>`}<button class="sm" data-act="etqIr" data-v="${esc(tkE.tag)}">Ver en la lista</button><button class="sm ghost" data-act="tkSel" data-v="">Cerrar</button>`:S.mkSel?`<span>Enmascarar <b>\u00ab${esc(S.mkSel)}\u00bb</b> como</span><select id="mk-cat" aria-label="Tipo">${['NP','PER','ORG','LUGAR','PAIS','ORGANO','CARGO','X','NUM','FECHA','SIMB'].map(k=>`<option value="${k}"${(S.drafts['mk-cat']||'NP')===k?' selected':''}>${esc(k==='X'?'T\u00e9rmino (otro)':Masker.CAT_ES[k])}</option>`).join('')}</select><span>y reponer como</span><input type="text" id="mk-es" data-draft="mk-es" aria-label="Forma espa\u00f1ola" placeholder="(d\u00e9jalo vac\u00edo si a\u00fan no la sabes)" style="flex:1;min-width:160px"><button class="pri sm" data-act="mkAdd">Enmascarar</button><button class="sm" data-act="mkAdd" data-v="no">Cancelar</button>`:'<span class="note">Para ocultar algo m\u00e1s, selecci\u00f3nalo con el rat\u00f3n en el texto.</span>'}</div>`:'';
   return`<div class="${t?'mkrev':'etqdoc'}">
    <div class="row"><h3 style="font-size:17px">${t?(t.todo?'Etiquetas de todo el documento':'Etiquetas de esta tanda'):'Etiquetas del documento'}${hb('pretrad-tags')}</h3><span class="sp"></span>${t?`<div class="row" role="group" aria-label="Vista"><button class="sm${real?'':' pri'}" data-act="mkVer" data-v="tags">Con etiquetas</button><button class="sm${real?' pri':''}" data-act="mkVer" data-v="real">Texto real</button></div>`:`<input type="search" id="mkf-q" data-draft="mkf-q" placeholder="Buscar" value="${esc((S.mkFilt||{}).q||'')}" style="min-width:160px" aria-label="Buscar etiquetas">`}</div>
    ${cab}
@@ -2149,7 +2151,8 @@ async function aplicarRespuesta(t,idxs,text,o){
   const nt=o.soloFaltan&&t.notas?t.notas+(notas?'\n\n'+notas:''):notas;
   const ntMk=o.soloFaltan&&t.notasMk?t.notasMk+(notasMk?'\n\n'+notasMk:''):notasMk;
   const mkF=keepMk?{borradorMk:mkA,borradorEnt:entA,borradorSync:syA,borradorPend:pdA}:{borradorMk:null,borradorEnt:null,borradorSync:null,borradorPend:null};
-  await db.doc(tp(t)).update({borrador:b,...mkF,notas:nt,notasMk:ntMk,estado:t.revisada?t.estado:'pretraducida',fBorrador:Date.now(),pre:{modelo:(o.mo&&(o.mo.model||TIER_ID[o.mo.modelTier]))||'',esfuerzo:S.ajustes.esfuerzo||'',contexto:ECO()?'eco':'full',notas:S.ajustes.notas||'breves',revMax:revMax()},tokEnv:o.usage?o.usage.in:Math.round(String(o.prompt||'').length/3),tokSal:o.usage?o.usage.out:0,tokReal:!!o.usage,ctxModo:o.ctx||(ECO()?'econ\u00f3mico':'completo'),modeloIA:o.q.conf?NOMBRE_MOD(o.q.resp):o.q.txt,modeloConf:!!o.q.conf,esfuerzoIA:ESF_TXT[o.mo&&o.mo.effort]||'el habitual',dur:o.dur,durPrim:o.durPrim||o.dur,diferido:!!o.lote,lote:null});
+  const nOcultos=masked?new Set(Object.values(o.srcTags||{}).flatMap(x=>String(x||'').split(',').filter(Boolean).map(z=>Masker.tagBase(z)))).size:0;
+  await db.doc(tp(t)).update({borrador:b,...mkF,envio:{mk:masked,n:nOcultos,f:Date.now()},notas:nt,notasMk:ntMk,estado:t.revisada?t.estado:'pretraducida',fBorrador:Date.now(),pre:{modelo:(o.mo&&(o.mo.model||TIER_ID[o.mo.modelTier]))||'',esfuerzo:S.ajustes.esfuerzo||'',contexto:ECO()?'eco':'full',notas:S.ajustes.notas||'breves',revMax:revMax()},tokEnv:o.usage?o.usage.in:Math.round(String(o.prompt||'').length/3),tokSal:o.usage?o.usage.out:0,tokReal:!!o.usage,ctxModo:o.ctx||(ECO()?'econ\u00f3mico':'completo'),modeloIA:o.q.conf?NOMBRE_MOD(o.q.resp):o.q.txt,modeloConf:!!o.q.conf,esfuerzoIA:ESF_TXT[o.mo&&o.mo.effort]||'el habitual',dur:o.dur,durPrim:o.durPrim||o.dur,diferido:!!o.lote,lote:null});
   if(keepMk)try{await resyncBorradores([{...t,borrador:b,revisada:t.revisada,...mkF}],o.M||null)}catch(e){}
   const aviso=falt?`Faltan ${falt} segmentos en la respuesta: pulsa \u00abCompletar los que faltan\u00bb.`:malEt.length?`Revisa los segmentos ${malEt.join(', ')}: alguna etiqueta del enmascaramiento no se ha respetado.`:o.truncated?'La respuesta se cort\u00f3 antes de terminar: revisa el final.':o.lote?'Ha llegado la pretraducci\u00f3n diferida.':'';
   const nota=(S.notaEnvio||{})[t.id];if(S.notaEnvio)delete S.notaEnvio[t.id];
@@ -2736,6 +2739,11 @@ async function daEnviar(t){
 }
 
 /* ---------- Copiar y descargar ---------- */
+/* What went to the AI with this batch, in one line: masked or not, how many names it did not see. */
+function selloEnvio(t){
+  const x=t.envio;if(!t.borrador||!x)return'';
+  return`<p class="sello ${x.mk?'ok':'no'}">${x.mk?`<b>Enviado enmascarado</b>: la IA no vio ${x.n===1?'1 dato oculto':x.n+' datos ocultos'} (nombres, cifras, fechas\u2026), solo sus etiquetas.`:'<b>Enviado sin enmascarar</b>: el documento est\u00e1 marcado como ya publicado.'} Tu Legacy y tus referencias van tal cual. <button class="lnk" data-act="verEnviado" data-id="${esc(t.id)}">Ver lo enviado</button>${hb('pretrad-privacy')}</p>`;
+}
 /* ---------- Terms still "Por decidir" in the drafts (no AI) ----------
    resyncBorradores rebuilds, from the answer with its tags (borradorMk), every segment of a batch not yet revised
    whose draft is still the text that came out last time (borradorSync): a Spanish form written in the tag table
@@ -2928,7 +2936,7 @@ document.addEventListener('click',async e=>{
       const sk=String(c.skip||'').split('\n').map(x=>x.trim()).filter(Boolean);for(const f of F)if(!sk.some(x=>x.toLowerCase()===f.toLowerCase()))sk.push(f);
       const data={skip:sk.join('\n')};S.drafts['mk-skip-'+curDoc().id]=data.skip;
       if(b.dataset.u){data.terms=String(c.terms||'').split('\n').filter(l=>!low.includes(l.split('=')[0].trim().toLowerCase())).join('\n');S.drafts['mk-terms-'+curDoc().id]=data.terms;data.extra=(c.extra||[]).filter(x=>!low.includes(String(x.en).toLowerCase()))}
-      await mkCambiar(data);break}
+      S.tkSel=null;await mkCambiar(data);flash(S.mkRev&&S.mkRev.tid||'doc',`\u00ab${F[0]||''}\u00bb ya no se enmascara. Para deshacerlo: \u00abNo se enmascaran\u00bb \u203a volver a enmascarar.`);break}
     case'mkVolver':{const c=mkCfg(curDoc()),f=b.dataset.f.toLowerCase();const sk=String(c.skip||'').split('\n').filter(x=>x.trim()&&x.trim().toLowerCase()!==f).join('\n');S.drafts['mk-skip-'+curDoc().id]=sk;await mkCambiar({skip:sk});break}
     case'stop':S.run&&S.run.ctl.abort();break;
     case'copiar':case'bajar':if(!pendPreguntar(a,T,b.dataset.c,b))sacarTexto(a,T,b.dataset.c,b);break;
@@ -2965,7 +2973,9 @@ document.addEventListener('click',async e=>{
     case'fugaMask':b.disabled=true;await fugaMask();break;
     case'fugaEnviar':{const x=S.fugas;S.fugas=null;if(x)x.seguir(true);break}
     case'fugaNo':S.fugas=null;render();break;
-    case'etqIr':{S.etqVer=b.dataset.v;render();const r=[...document.querySelectorAll('.mkrev .tkb')].find(x=>x.dataset.v===b.dataset.v);if(r){r.closest('tr').scrollIntoView({block:'center',behavior:'smooth'})}break}
+    case'verEnviado':if(S.enviado[id]){S.verEnv=id;render()}else aUmbra({sentLog:true});break;
+    case'tkSel':S.tkSel=b.dataset.v||null;S.mkSel='';render();break;
+    case'etqIr':{S.tkSel=null;S.etqVer=b.dataset.v;render();const r=[...document.querySelectorAll('.mkrev .tkb')].find(x=>x.dataset.v===b.dataset.v);if(r){r.closest('tr').scrollIntoView({block:'center',behavior:'smooth'})}break}
     case'etqVer':S.etqVer=S.etqVer===b.dataset.v?null:b.dataset.v;render();break;
     case'etqMarcar':{const v=b.dataset.v;S.etqMarca=S.etqMarca===v?null:v;render();if(S.etqMarca){const box=document.querySelector('.mkrev .mksegs'),seg=box&&box.querySelector('.mkseg.hl');if(box&&seg){box.scrollTop=seg.offsetTop-box.offsetTop-12;const r=box.getBoundingClientRect();if(r.top<0||r.bottom>innerHeight)box.scrollIntoView({block:'center',behavior:'smooth'})}}break}
     case'etqOk':{const F=JSON.parse(b.dataset.f||'[]').map(f=>f.toLowerCase()),c=mkCfg(curDoc());

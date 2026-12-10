@@ -103,6 +103,8 @@ async function main() {
     const notice = await f.$eval('.pendmsg', n => n.textContent).catch(() => '');
     ok(/Queda 1 t.rmino sin traducir en esta tanda/.test(notice) && !!(await f.$('.pendmsg [data-act="pendIr"]')) && !!(await f.$('.pendmsg .hb[data-help="pretrad-pend"]')),
       'One notice for the batch, with a link to the row and its "?" (' + notice.slice(0, 80) + ')');
+    const sello = await f.$eval('.sello.ok', n => n.textContent).catch(() => '');
+    ok(/Enviado enmascarado: la IA no vio 1 dato oculto/.test(sello) && !!(await f.$('.sello [data-act="verEnviado"]')), 'The batch says, in one line, that it went masked (' + sello.slice(0, 70) + ')');
     await page.screenshot({ path: path.join(OUT, '01-pendiente.png') });
 
     // 2) Copying, downloading and sending ask first; Cancel leaves everything as it was.
@@ -179,6 +181,19 @@ async function main() {
     await sel('t004');
     await f.click('[data-act="copiar"][data-id="t004"][data-c="solo"]');
     ok(!(await f.$('.pendask')), 'Without pending terms, copying does not ask');
+
+    // 7) Unmasking from the text: click a tag, "No enmascarar"; it can be masked again.
+    await f.click('[data-act="revEtq"][data-id="t004"]');
+    await f.waitForSelector('.mksegs [data-act="tkSel"]', { timeout: 8000 });
+    await f.click('.mksegs [data-act="tkSel"][title*="Eastbrook"]');
+    ok(/Eastbrook Council/.test(await f.$eval('.mkselbar', n => n.textContent).catch(() => '')) && !!(await f.$('.mkselbar [data-act="mkQuitar"]')), 'A click on a tag in the text offers "No enmascarar"');
+    await f.click('.mkselbar [data-act="mkQuitar"]');
+    await f.waitForTimeout(800);
+    ok(/Eastbrook Council/.test(await f.$eval('.g-no', n => n.textContent).catch(() => '')) && !(await f.$('.mksegs [data-act="tkSel"][title*="Eastbrook"]')), 'It is no longer masked and shows under "No se enmascaran"');
+    await f.click('.g-no [data-act="mkVolver"]');
+    await f.waitForTimeout(800);
+    ok(!(await f.$('.g-no')) && !!(await f.$('.mksegs [data-act="tkSel"][title*="Eastbrook"]')), '"volver a enmascarar" undoes it');
+    await f.click('[data-act="mkRev"][data-v="no"]').catch(() => {});
 
     const real = errors.filter(e => !/favicon|ERR_CONNECTION_REFUSED|Failed to load resource/.test(e));
     ok(!real.length, 'No page errors (' + real.slice(0, 3).join(' | ') + ')');
