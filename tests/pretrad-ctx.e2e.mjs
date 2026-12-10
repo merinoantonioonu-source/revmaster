@@ -102,6 +102,11 @@ async function main() {
 
     ok(!/temporada en cursiva/.test(call.prompt), 'A proposal not accepted does not go to the AI');
 
+    // The AI line of the header: who translates and who learns (each a menu), masked or not; the rest in Ajustes de IA.
+    const sum = await f.textContent('.sumtxt');
+    ok(/Pretraduce Claude simulado/.test(sum) && /aprende Claude simulado/.test(sum) && /enmascarado/.test(sum) && !/esfuerzo|contexto|env\u00edo inmediato/.test(sum), 'The AI line is short (' + sum.trim() + ')');
+    ok(!!(await f.$('.sumtxt [data-act="pickModel"][data-v="pretradLearn"]')), 'The learning model is chosen from that line');
+
     // 4) "Lo que usa la IA": one folded line; unfolded, a row per source.
     ok(/traducci\u00f3n modelo entera \(60\)/.test(await f.$eval('.usa summary', n => n.textContent)), 'The folded line says the model translation goes whole');
     ok(/2 propuestas aprendidas a\u00fan no cuentan/.test(await f.$eval('.upend', n => n.textContent).catch(() => '')), 'It warns that two learnt proposals do not count yet');

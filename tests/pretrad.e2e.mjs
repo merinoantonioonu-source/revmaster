@@ -119,7 +119,7 @@ async function main() {
     await frame.check('#n-mask');
     await frame.click('[data-act="crear"]');
     await frame.waitForSelector('[data-act="pretrad"]', { timeout: 15000 });
-    ok(/enmascarado/.test(await frame.textContent('.sumtxt')) && /Legacy y referencias sin enmascarar/.test(await frame.textContent('.sumtxt')),
+    ok(/enmascarado/.test(await frame.textContent('.sumtxt')) && /salvo Legacy y referencias/.test(await frame.textContent('.sumtxt')),
       'The document is masked, and the summary says Legacy and references go as they are');
 
     // The masking is not turned off without asking.

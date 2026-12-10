@@ -94,9 +94,12 @@ async function lotesRevisar(manual){
 }
 function loteArrancar(){if(!loteTimer)loteTimer=setInterval(()=>{if(S.tandas.some(t=>t.lote))lotesRevisar(false)},60000)}
 function resumenIA(d){
+  // One short line: who translates, who learns (each a menu) and whether the document goes masked. Effort, context and
+  // sending are in "Ajustes de IA".
   const mk=mkCfg(d),dif=S.ajustes.envio==='diferido'&&aiDefer();
-  return[`<strong>${esc(nomIA('pretrad'))}</strong>`,'esfuerzo '+(ESF_TXT[S.ajustes.esfuerzo]||'habitual'),'contexto '+(ECO()?'econ\u00f3mico':'completo'),'aprende con '+esc(nomIA('pretradLearn')),dif?'env\u00edo diferido (\u221250 %)':'env\u00edo inmediato',mk.on?'<span style="color:var(--s3);font-weight:600">enmascarado</span>':'<span class="unmask-badge">Sin enmascarar</span>','<span class="open-badge" title="Tu memoria de traducci\u00f3n y tus referencias van a la IA tal cual, para que imite tu estilo (excepci\u00f3n elegida por ti)">Legacy y referencias sin enmascarar</span>'].filter(Boolean).join(' \u00b7 ');
+  return[`Pretraduce ${btnModelo('pretrad')}`,`aprende ${btnModelo('pretradLearn')}`,mk.on?'<span style="color:var(--s3);font-weight:600">enmascarado</span> <span class="note" title="Tu memoria de traducci\u00f3n y tus referencias van a la IA tal cual, para que imite tu estilo (excepci\u00f3n elegida por ti)">(salvo Legacy y referencias sin enmascarar)</span>':'<span class="unmask-badge">Sin enmascarar</span>',dif?'env\u00edo diferido':''].filter(Boolean).join(' \u00b7 ');
 }
+const btnModelo=(id,pre='')=>`<button class="lnk mdl" data-act="pickModel" data-v="${id}" title="Elegir el modelo">${pre}${esc(nomIA(id))} \u25be</button>`;
 
 /* ---------- Instrucciones fijas que se env\u00edan a la IA ---------- */
 const INSTR=`Eres traductor de las Naciones Unidas del ingl\u00e9s (y, a veces, del franc\u00e9s) al espa\u00f1ol. Tu trabajo es darme una traducci\u00f3n inicial que parezca hecha por m\u00ed: con mi terminolog\u00eda, mis giros, mi forma de construir las frases y las normas que he ido fijando al revisar tus borradores. Despu\u00e9s yo la reviso.
@@ -1137,7 +1140,7 @@ function vTanda(t){
      ${t.aprendida?`${aprendido(t)}${vio(t)}${pend.length?barraSel(pend.map(r=>r.id),t.id):''}${props.length?`<div class="cards">${props.map(card).join('')}</div>`:''}${desc}`:''}
      <details class="box"><summary>Ver tu traducci\u00f3n (${t.origen.length} segmentos)</summary><div>${tabla(t,['rev'])}</div></details>`;
     const Mo=S.tandas.filter(x=>x.modelo),pag=Mo.length>1?`<div class="mpag"><span class="note">Tu traducci\u00f3n modelo est\u00e1 en ${Mo.length} partes:</span>${Mo.map(x=>`<button class="sm${x.id===t.id?' pri':''}" data-act="sel" data-id="${esc(x.id)}">${x.ini}\u2013${x.ini+x.origen.length-1}</button>`).join('')}</div>`:'';
-    return`<section class="tanda">${head}${pag}${fl}${paso(1,t.aprendida?'done':'',t.aprendida?'Lo que la IA ha aprendido de tu traducci\u00f3n':'Aprender de tu traducci\u00f3n',t.aprendida?(pend.length?pend.length+' propuestas por decidir':'Analizada'):'Opcional',`<button class="${t.aprendida?'':'pri'}" data-act="aprModelo" data-id="${esc(t.id)}"${busy||!sample?' disabled':''}>${t.aprendida?'Volver a analizar':'Aprender de mi traducci\u00f3n'}</button>`,body)}${foot}</section>`;
+    return`<section class="tanda">${head}${pag}${fl}${paso(1,t.aprendida?'done':'',t.aprendida?'Lo que la IA ha aprendido de tu traducci\u00f3n':'Aprender de tu traducci\u00f3n',t.aprendida?(pend.length?pend.length+' propuestas por decidir':'Analizada'):'Opcional',`<button class="${t.aprendida?'':'pri'}" data-act="aprModelo" data-id="${esc(t.id)}"${busy||!sample?' disabled':''}>${t.aprendida?'Volver a analizar':'Aprender de mi traducci\u00f3n'}</button><span class="note">con ${btnModelo('pretradLearn')}</span>`,body)}${foot}</section>`;
   }
   const previas=S.tandas.filter(x=>!x.modelo&&x.n<t.n&&!x.revisada);
   const falt=t.borrador?t.borrador.filter(x=>!x).length:0;
@@ -1179,7 +1182,7 @@ function vTanda(t){
    ${(t.contradicciones||[]).length?`<div class="msg"><strong>Entradas del manual que tu revisi\u00f3n contradice:</strong><br>${t.contradicciones.map((c,k)=>`\u2022 ${esc(c.entrada)}: ${esc(c.motivo)} <button class="ghost sm" data-act="abrirEntrada" data-id="${esc(t.id)}" data-v="${k}">Abrir en el manual</button>`).join('<br>')}</div>`:''}
    ${props.length?`<p class="note">Decide qu\u00e9 entra en el manual. Lo que aceptes se aplicar\u00e1 desde la pr\u00f3xima tanda.</p>${barraSel(pend.map(r=>r.id),t.id)}<div class="cards">${props.map(card).join('')}</div>`:''}${desc}`;
   const e3=!t.revisada?'Despu\u00e9s de tu revisi\u00f3n':t.estado!=='destilada'?'Opcional':pend.length?`${pend.length} por decidir`:'Hecho';
-  const a3=t.revisada&&t.estado==='revisada'?`<div class="row" style="margin-bottom:8px"><button class="pri" data-act="destilar" data-id="${esc(t.id)}"${busy||!sample?' disabled':''}>Aprender de la revisi\u00f3n</button>${(()=>{const V=sinAprender();return V.length>1&&V.includes(t)?`<button data-act="destilarVarias"${busy||!sample?' disabled':''}>Aprender de ${V.length===2?'las tandas '+V[0].n+' y '+V[1].n:'las tandas '+V[0].n+' a '+V[V.length-1].n}</button>`:''})()}</div>`:'';
+  const a3=t.revisada&&t.estado==='revisada'?`<div class="row" style="margin-bottom:8px"><button class="pri" data-act="destilar" data-id="${esc(t.id)}"${busy||!sample?' disabled':''}>Aprender de la revisi\u00f3n</button><span class="note">con ${btnModelo('pretradLearn')}</span>${(()=>{const V=sinAprender();return V.length>1&&V.includes(t)?`<button data-act="destilarVarias"${busy||!sample?' disabled':''}>Aprender de ${V.length===2?'las tandas '+V[0].n+' y '+V[1].n:'las tandas '+V[0].n+' a '+V[V.length-1].n}</button>`:''})()}</div>`:'';
   // The three steps of a batch are tabs: the one that comes next is open; what each holds is as before.
   const cur=+((S.tabT||{})[t.id])||(!t.borrador?(t.existente||S.adp===t.id||t.lote?1:1):!t.revisada?1:t.estado==='revisada'?3:3);
   const TT=[[1,'Pretraducci\u00f3n',e1,c1],[2,t.borrador?'Tu revisi\u00f3n':'Tu traducci\u00f3n',e2,c2],[3,'Aprender',e3,c3]];
