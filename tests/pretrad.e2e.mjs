@@ -93,11 +93,11 @@ async function main() {
     ok(!(await page.$('.help-pop')), 'A click inside the frame closes the help');
 
     // 2) Legacy and the manual, loaded once, kept in this browser.
-    await frame.click('#tabs .tab[data-v="legacy"]');
+    await frame.click('#tabs .tab[data-tab="refs"]'); await frame.click('.subtab[data-v="legacy"]');
     await frame.setInputFiles('input[data-file="legacy"]', path.join(OUT, 'legacy.txt'));
     await frame.waitForFunction(() => /Legacy: 4 segmentos/.test(document.querySelector('#lgst').textContent), null, { timeout: 10000 });
     ok(true, 'Legacy loaded (4 segments)');
-    await frame.click('#tabs .tab[data-v="manual"]');
+    await frame.click('#tabs .tab[data-tab="normas"]'); await frame.click('.subtab[data-v="manual"]');
     ok(/Todav.a no hay manual/.test(await frame.textContent('main')), 'Without a manual, the Manual tab says so');
     await frame.setInputFiles('input[data-file="dpl"]', path.join(OUT, 'Manual_de_estilo_y_terminologia.md'));
     await frame.waitForSelector('[data-act="dplSi"]', { timeout: 10000 });
@@ -106,7 +106,7 @@ async function main() {
     ok(true, 'The manual is loaded from a .md');
 
     // 3) A new document starts masked; without masking it asks first.
-    await frame.click('#tabs .tab[data-v="doc"]');
+    await frame.click('#tabs .tab[data-tab="doc"]');
     await frame.waitForSelector('[data-draft="n-nom"]', { timeout: 10000 });
     ok(await frame.isChecked('#n-mask'), 'A new document starts masked');
     await frame.fill('[data-draft="n-nom"]', 'Prueba de Pretraducir');
@@ -206,7 +206,7 @@ async function main() {
     await f2.waitForFunction(() => /Legacy: 4 segmentos/.test(document.querySelector('#lgst').textContent), null, { timeout: 15000 }).catch(() => {});
     const kept = await f2.evaluate(() => ({ lg: document.querySelector('#lgst').textContent, doc: (document.querySelector('#docsel') || {}).textContent || '' }));
     ok(/Legacy: 4 segmentos/.test(kept.lg) && /Prueba de Pretraducir/.test(kept.doc), 'Another visit finds the document and Legacy (' + JSON.stringify(kept) + ')');
-    await f2.click('#tabs .tab[data-v="manual"]');
+    await f2.click('#tabs .tab[data-tab="normas"]'); await f2.click('.subtab[data-v="manual"]');
     ok(/acoger con benepl/.test(await f2.textContent('main')), '...and the manual');
     await p2.close();
 

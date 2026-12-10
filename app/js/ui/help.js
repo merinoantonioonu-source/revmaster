@@ -67,8 +67,9 @@ const T = {
     'Una traducci\u00f3n inicial con su estilo, antes de revisar: la IA traduce el documento por tandas con su manual, sus normas, su parte ya revisada, sus referencias y las coincidencias de su Legacy.',
     ['**Documento**: pegue el original (un segmento por l\u00ednea) y, si la tiene, su parte ya traducida; Pretraducir lo divide en tandas. Cada tanda tiene tres pasos: pretraducir, revisar (pegue o escriba su versi\u00f3n) y aprender.',
       '**Aprender**: compara la pretraducci\u00f3n con su revisi\u00f3n y propone normas nuevas, que usted acepta o descarta en **Normas**. Las aceptadas se usan en las tandas siguientes.',
-      '**Referencias**, **Manual** y **Legacy**: lo que la IA consulta. Legacy y el manual se guardan en este navegador.',
-      '**Gasto**: lo que ha costado cada llamada (tambi\u00e9n en Ajustes \u203a Uso de IA). **Datos**: la copia de seguridad de Pretraducir, que no viaja en el archivo de sincronizaci\u00f3n.',
+      '**Normas**: lo aprendido de sus revisiones, como una bandeja: **Por decidir** y **Aceptadas** (con su tipo); las descartadas y Consolidar, en **M\u00e1s**. El **Manual** que usa la IA est\u00e1 en la misma pesta\u00f1a.',
+      '**Referencias** (con **Legacy**): lo que la IA consulta. Legacy y el manual se guardan en este navegador.',
+      '**Ajustes**: **Gasto** (lo que ha costado cada llamada; tambi\u00e9n en Ajustes \u203a Uso de IA), **Calidad** y **Datos** (la copia de seguridad de Pretraducir, que no viaja en el archivo de sincronizaci\u00f3n).',
       '**Revisar en UMBRA** abre el documento como un proyecto de revisi\u00f3n.'],
     'El proveedor y el modelo de cada tarea se eligen en **Ajustes de IA** o en Ajustes \u203a M\u00f3dulos.'] },
   'pretrad-privacy': { t: 'Qu\u00e9 recibe la IA al pretraducir', b: [
