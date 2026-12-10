@@ -32,7 +32,8 @@ const SEGMENTS = [
   'The Northern Audit Bureau published its findings.', 'Delegates thanked the Northern Audit Bureau for the report.',
   'The Northern Audit Bureau will meet again in March.', 'Its next review covers the coastal provinces.',
   'The Northern Audit Bureau thanked the Eastbrook Council.', 'Its members met the Northern Audit Bureau twice.',
-  'The Eastbrook Council approved the plan.', 'Nothing else changed in the coastal provinces.'
+  'The Eastbrook Council approved the plan.', 'Nothing else changed in the coastal provinces.',
+  'The Westvale Agency opened an office.', 'Nothing new was said about it.'
 ];
 
 async function main() {
@@ -182,7 +183,25 @@ async function main() {
     await f.click('[data-act="copiar"][data-id="t004"][data-c="solo"]');
     ok(!(await f.$('.pendask')), 'Without pending terms, copying does not ask');
 
+    // 8) A batch translated without pretranslating: the Spanish of its tags is read from the translation, to confirm.
+    await sel('t005');
+    ok(!!(await f.$('[data-draft="rev-t005"]')), 'A batch not pretranslated accepts your translation ("Tu traduccion")');
+    mock.state.log = [];
+    await f.fill('[data-draft="rev-t005"]', 'La Agencia de Westvale abrio una oficina.\nNo se dijo nada nuevo al respecto.');
+    await f.click('[data-act="guardarRev"][data-id="t005"]');
+    await f.waitForTimeout(1500);
+    const prop = await f.textContent('main');
+    ok(/En tu traducci.n he encontrado la forma espa.ola de 1 etiqueta/.test(prop) && /Westvale Agency \u2192 la Agencia de Westvale/.test(prop),
+      'The Spanish form is read from the translation, without AI, to confirm (' + ((prop.match(/Westvale Agency[^\n]{0,40}/) || [''])[0]) + ')');
+    ok(!mock.state.log.length, '...with no call to the AI');
+    await f.click('[data-act="revEtq"][data-v="doc"]');
+    const row = await f.waitForSelector('input[data-etqes][aria-label*="Westvale Agency"]', { timeout: 8000 }).catch(() => null);
+    ok(!!row && /Agencia de Westvale/.test(await row.inputValue()) && /tu traducci/.test(await f.$eval('tr:has(input[aria-label*="Westvale Agency"])', r => r.textContent).catch(() => '')),
+      'In the tag table it is waiting for confirmation, from "tu traduccion"');
+    await f.click('[data-act="mkRev"][data-v="no"]').catch(() => {});
+
     // 7) Unmasking from the text: click a tag, "No enmascarar"; it can be masked again.
+    await sel('t004');
     await f.click('[data-act="revEtq"][data-id="t004"]');
     await f.waitForSelector('.mksegs [data-act="tkSel"]', { timeout: 8000 });
     await f.click('.mksegs [data-act="tkSel"][title*="Eastbrook"]');
