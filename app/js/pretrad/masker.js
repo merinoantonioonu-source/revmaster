@@ -263,7 +263,31 @@ function create(opts) {
       if (add.length) sp = sp.concat(add).sort((a, b) => a.start - b.start);
     }
     if (cats.has('NP')) sp = capMerge(String(text), lang, sp, esTitular(text));
+    if (lang === 'es') sp = formasEs(String(text), sp);
     return sp;
+  }
+  /* The Spanish forms you gave (or that were learnt from your revision) are found in Spanish text even when they do not
+     look like a name: \u00abconsejo municipal de Eastbrook\u00bb starts in lower case and the capitals rule misses it, so it was
+     left visible in your revised part. Whole words, any case; the entity of the original form it belongs to. */
+  let REV_RE = null;
+  function formasEs(text, sp) {
+    if (REV_RE === null) {
+      const L = Object.keys(REV).filter(f => f.length >= 4 && /\p{L}/u.test(f) && !skip.has(f)).sort((a, b) => b.length - a.length);
+      REV_RE = L.length ? new RegExp('(?<![\\p{L}\\p{N}{])(?:' + L.map(_rx).join('|') + ')(?![\\p{L}\\p{N}}])', 'giu') : false;
+    }
+    if (!REV_RE) return sp;
+    const add = [];
+    REV_RE.lastIndex = 0;
+    for (const m of text.matchAll(REV_RE)) {
+      const start = m.index, end = start + m[0].length;
+      if (sp.some(x => x.start < end && start < x.end) || add.some(x => x.start < end && start < x.end)) continue;
+      const k = REV[m[0].toLowerCase()];
+      let key = 'cap:' + k;
+      for (const e of reg.values()) if (Object.keys(e.src).some(f => f.toLowerCase() === k)) { key = e.key; break; }
+      const e0 = reg.get(key);
+      add.push({ start, end, cat: (e0 && e0.cat) || CLS.get(key) || 'NP', key, art: '', src: 'ovr', surface: m[0] });
+    }
+    return add.length ? sp.concat(add).sort((a, b) => a.start - b.start) : sp;
   }
   /* Secuencias de palabras con may\u00fascula inicial (Government of National Unity, Northern Coast Armed Forces). */
   const esComun = (w, lang) => { const l = String(w || '').toLowerCase(); return lower.has(l) || !!(LEX && (lang === 'es' ? LEX.es : LEX.en).has(l)); };
