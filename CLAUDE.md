@@ -113,6 +113,10 @@ See `docs/ARQUITECTURA.md` (contracts between modules) and `docs/PROPUESTA.md` (
   (`revMax`, then the rest in order while there is room). `daTerminos`: the entries of the DeepL Assistant glossaries
   (`config/nombresDA`) found in the batch, not already behind a tag, go masked as "Terminologia". Each batch stores what it
   carried (`envio.rx`) and shows it under the status line ("La IA recibio: ..."). `tests/pretrad-ctx.e2e.mjs`.
+  `vUsa` ("Lo que usa la IA", in the document's header, folded by default, `S.usaOpen`): one row per source with its figure.
+  "Anadir mas" (`addModelo`) inserts new model parts (ids `m...`) after the last one and moves every later batch down
+  (`n` and `ini`). Proposals not accepted do not reach the AI: the header says so, "Aceptar todas" = `bulk('tal')`
+  (each as what it is). The model view pages through its parts (`.mpag`); there is no "ver..." select any more.
 - All offsets (`start`, `end`) are measured on `para.text` of the document model.
 - Tags carry NO article any more (removed at the owner's request: it confused more than it helped):
   the same tag on both sides. `TAG_RE` still reads `{la ORGANO2}` in old texts and external answers.

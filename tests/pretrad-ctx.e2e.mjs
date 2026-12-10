@@ -54,6 +54,9 @@ async function main() {
       await reg.setModuleModel('pretrad', 'deep', { provider: a.id, model: 'claude-sim' });
       // The names read from the translator's DeepL Assistant glossaries (Ajustes de IA > DeepL Assistant).
       const { openDB } = await import('/app/js/pretrad/db.js');
+      // Two proposals learnt and not accepted yet.
+      await openDB().collection('reglas').add({ tipo: 'norma', titulo: 'Norma inventada de prueba', texto: 'Escribe la palabra temporada en cursiva.', estado: 'propuesta', fecha: Date.now() });
+      await openDB().collection('reglas').add({ tipo: 'termino', titulo: 'autumn', en: 'autumn', es: 'oto\u00f1o de prueba', texto: '', estado: 'propuesta', fecha: Date.now() });
       await openDB().doc('config/nombresDA').set({ L: [{ t: 'capacity-building', e: 'creaci\u00f3n de capacidad', w: 'Glosario' }, { t: 'peacebuilding', e: 'consolidaci\u00f3n de la paz', w: 'Glosario' }], fecha: Date.now() });
     });
     await page.click('.step[data-view="pretrad"]');
@@ -96,6 +99,35 @@ async function main() {
     // 3) What the AI received, in one line.
     const rx = await f.$eval('.tstat.rx', n => n.textContent).catch(() => '');
     ok(/tu traducci\u00f3n modelo entera \(60 segmentos\)/.test(rx) && /1 t\u00e9rmino de tus glosarios de DeepL Assistant/.test(rx), 'The batch says what the AI received (' + rx + ')');
+
+    ok(!/temporada en cursiva/.test(call.prompt), 'A proposal not accepted does not go to the AI');
+
+    // 4) "Lo que usa la IA": one folded line; unfolded, a row per source.
+    ok(/traducci\u00f3n modelo entera \(60\)/.test(await f.$eval('.usa summary', n => n.textContent)), 'The folded line says the model translation goes whole');
+    ok(/2 propuestas aprendidas a\u00fan no cuentan/.test(await f.$eval('.upend', n => n.textContent).catch(() => '')), 'It warns that two learnt proposals do not count yet');
+    await f.click('.usa summary');
+    await f.waitForSelector('.ufila[data-u="mod"]', { state: 'visible' });
+    ok((await f.$$('.ufila')).length === 7, 'Unfolded: one row per source');
+    await page.screenshot({ path: path.join(OUT, 'uses.png') });
+
+    // 5) Accept them all, each as what it is: the next batch carries them.
+    await f.click('.upend [data-v="tal"]');
+    await f.waitForFunction(() => !document.querySelector('.upend'), null, { timeout: 8000 });
+    ok(true, '"Aceptar todas" accepts them and the warning goes');
+
+    // 6) More model translation, added later: it goes before the batches still to translate, which move down.
+    await f.click('[data-act="addMod"]');
+    await f.fill('[data-draft="add-mod"]', ['Added sentence one on the season.\tFrase anadida uno.', 'Added sentence two on the season.\tFrase anadida dos.'].join('\n'));
+    await f.click('[data-act="addModOk"]');
+    await f.waitForFunction(() => /traducci\u00f3n modelo entera \(62\)/.test(document.querySelector('.usa summary').textContent), null, { timeout: 8000 });
+    ok(true, 'The model translation now has 62 segments');
+    const next = (await f.$$eval('.tchip[data-act="sel"]', L => L.map(b => b.dataset.id))).find(x => x !== first);
+    await f.click('.tchip[data-act="sel"][data-id="' + next + '"]');
+    await f.waitForTimeout(300);
+    ok(/segmentos 66 a 68/.test(await f.$eval('.thead .rng', n => n.textContent)), 'The next batch moved down (' + await f.$eval('.thead .rng', n => n.textContent) + ')');
+    const call2 = await pretrad(next);
+    ok(/Frase anadida dos/.test(call2.prompt), 'The added model translation goes to the AI');
+    ok(/temporada en cursiva/.test(call2.prompt) && /oto\u00f1o de prueba/.test(call2.prompt), 'The accepted rule and term go to the AI');
 
     await page.screenshot({ path: path.join(OUT, 'batch.png') });
     const real = errors.filter(e => !/favicon|ERR_|Failed to load resource/.test(e));

@@ -198,3 +198,17 @@ button.lnk{background:none;border:0;padding:0;min-height:0;font:inherit;color:va
 .tbody{padding:14px 20px 20px}
 .tools.ctl button{min-height:0;padding:0;border:0;background:none;color:var(--pri);font-size:13px;text-decoration:underline}
 .tools.ctl .note{display:inline}
+/* Lo que usa la IA: one line folded, one row per source unfolded */
+.usa{margin-top:10px;border:1px solid var(--line);border-radius:10px;background:var(--surf)}
+.usa>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:9px 12px}
+.usa>summary::-webkit-details-marker{display:none}
+.usa>summary::before{content:'\25B8';color:var(--mute)}.usa[open]>summary::before{content:'\25BE'}
+.usa>summary .note{font-size:13px}
+.ubody{padding:0 12px 10px}
+.ufila{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.unom{font-weight:600}.uval{color:var(--mute)}.uval.mal{color:#9a5b00}.uacc{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.uadd{border-top:1px solid var(--line);padding-top:8px}
+.upend{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;background:#fff4e0;border-radius:8px;padding:7px 10px;font-size:14px}
+.mpag{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 20px 0}
+@media(max-width:700px){.ufila{grid-template-columns:minmax(0,1fr)}.uacc{justify-content:flex-start}}
+.usa>summary .mal{color:#9a5b00;font-weight:600}
