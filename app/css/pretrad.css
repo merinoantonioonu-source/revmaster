@@ -171,3 +171,29 @@ button.lnk{background:none;border:0;padding:0;min-height:0;font:inherit;color:va
 .subtabs{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 14px;border-bottom:1px solid var(--line)}
 .subtab{background:transparent;border:0;border-bottom:3px solid transparent;padding:8px 14px;font:600 14px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:var(--mute);cursor:pointer;min-height:40px}
 .subtab:hover{color:var(--ink)}.subtab.on{color:var(--pri);border-bottom-color:var(--pri)}
+/* A batch in order (proposal A): the bar of actions, a grey status line, the steps as tabs. */
+.thead{align-items:center}
+.tbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tbar>button{min-height:38px}
+.dd{position:relative}
+.dd>summary{list-style:none}.dd>summary::-webkit-details-marker{display:none}
+.ddb{display:inline-grid;place-items:center;min-width:38px;min-height:38px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--surf);font:600 16px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;cursor:pointer;user-select:none}
+.ddb:hover{border-color:var(--pri)}
+.dd[open]>.ddb{border-color:var(--pri);background:var(--prit)}
+.ddm{position:absolute;right:0;top:calc(100% + 4px);z-index:20;min-width:240px;background:var(--surf);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(27,30,40,.16);padding:6px;display:flex;flex-direction:column;gap:2px}
+.ddm>button{text-align:left;border-color:transparent;min-height:36px;font-size:14px;padding:6px 10px}
+.ddm>button:hover:not(:disabled){background:var(--prit);border-color:transparent}
+.tstat{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:9px 20px;background:var(--surf2);border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:13.5px;color:var(--mute)}
+.tstat .ok{color:var(--s3);font-weight:600}.tstat .no{color:var(--bad);font-weight:600}.tstat .dot{color:#a6abb8}
+.tstat .fin{margin-left:auto;display:flex;gap:6px;align-items:center}
+.tstat button.lnk{color:var(--pri);font-weight:600}
+.ttabs{display:flex;gap:2px;padding:0 20px;border-bottom:1px solid var(--line)}
+.ttab{display:flex;align-items:center;gap:8px;background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0;padding:12px 14px 10px;min-height:48px;font-size:15px;color:var(--mute)}
+.ttab:hover:not(:disabled){border-color:transparent;border-bottom-color:var(--line);color:var(--ink)}
+.ttab.on{color:var(--pri);border-bottom-color:var(--pri)}
+.ttab .tn{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--prit);color:var(--pri);font-size:13px;font-weight:700}
+.ttab.done .tn{background:var(--s3t);color:var(--s3)}.ttab.fut{opacity:.6}
+.ttab small{font-weight:500;font-size:12.5px;color:var(--mute)}
+.tbody{padding:14px 20px 20px}
+.tools.ctl button{min-height:0;padding:0;border:0;background:none;color:var(--pri);font-size:13px;text-decoration:underline}
+.tools.ctl .note{display:inline}

@@ -1087,7 +1087,7 @@ function vTanda(t){
   const desc=nDesc?`<p class="note">${nDesc} propuesta${nDesc>1?'s':''} de esta tanda descartada${nDesc>1?'s':''}: ya no se muestra${nDesc>1?'n':''} aqu\u00ed. <button class="ghost sm" data-act="verDesc">Ver en Normas \u203a Descartadas</button></p>`:'';
   const vio=x=>x.resumenMk||S.enviado['apr-'+x.id]?`<p class="note" style="margin:4px 0">La IA solo vio las etiquetas ({NP1}, {PAIS2}\u2026); tu navegador las cambia por los nombres al mostrarte el resumen y las propuestas.</p><details class="box"><summary>Ver lo que vio la IA (enmascarado)</summary>${x.resumenMk?`<div class="notas">${esc(x.resumenMk)}</div>`:''}${S.enviado['apr-'+x.id]?`<pre class="man">${esc(S.enviado['apr-'+x.id])}</pre>`:'<p class="note">El texto completo enviado solo se conserva mientras no recargues la p\u00e1gina.</p>'}</details>`:'';
   const desp=S.tandas.slice(idx+1),nDesp=desp.reduce((a,x)=>a+x.origen.length,0),corriendo=S.run&&S.run.tid===t.id;
-  const head=`<div class="thead"><h2>${esc(etq(t))}</h2><span class="rng">segmentos ${t.ini} a ${fin} \u00b7 ${t.origen.length} segmentos</span><span class="est e-${t.modelo?'modelo':esc(t.estado)}">${esc(estadoTxt(t))}</span><span class="sp"></span><button class="ghost sm dan" data-act="borrarTanda" data-id="${esc(t.id)}"${corriendo?' disabled title="Espera a que termine o detenla"':''}>Borrar ${t.modelo?'esta parte':'tanda'}</button></div>
+  const head=`<div class="thead"><h2>${esc(etq(t))}</h2><span class="rng">segmentos ${t.ini} a ${fin} \u00b7 ${t.origen.length} segmentos</span><span class="est e-${t.modelo?'modelo':esc(t.estado)}">${esc(estadoTxt(t))}</span><span class="sp"></span>${t.modelo?`<button class="ghost sm dan" data-act="borrarTanda" data-id="${esc(t.id)}"${corriendo?' disabled title="Espera a que termine o detenla"':''}>Borrar esta parte</button>`:barraTanda(t,busy,corriendo)}</div>
    ${S.confirm==='tanda:'+t.id?`<div style="padding:0 20px"><div class="confirm"><span>\u00bfBorrar ${t.modelo?'esta parte de tu traducci\u00f3n modelo':'\u00ab'+esc(etq(t))+'\u00bb'} (segmentos ${t.ini}\u2013${fin})?${t.borrador||t.revisada?' Se pierden tambi\u00e9n su pretraducci\u00f3n'+(t.revisada?' y tu revisi\u00f3n':'')+'.':''}${t.lote?' Su env\u00edo diferido se dejar\u00e1 de esperar.':''} Las normas que ya hayas aprendido de ella se conservan. Las tandas siguientes se renumeran.</span><span class="sp"></span><button data-act="noConf">Cancelar</button>${desp.length?`<button class="dan" data-act="siBorrarTanda" data-id="${esc(t.id)}" data-v="todas">Borrar esta y ${desp.length>1?'las '+desp.length+' siguientes':'la siguiente'} (${fN(t.origen.length+nDesp)} segmentos)</button>`:''}<button class="pri" data-act="siBorrarTanda" data-id="${esc(t.id)}">Borrar solo esta</button></div></div>`:''}`;
   const fl=vFugas(t.id)+(S.flash[t.id]?`<div style="padding:0 20px"><div class="msg${/falt|revisa|no se|fall|rechaz|no encuentro|no coincide|desactivado|recarga/i.test(S.flash[t.id])?'':' ok'}">${esc(S.flash[t.id])}</div></div>`:'');
   const foot=sig?`<div class="tfoot"><button class="pri" data-act="sel" data-id="${esc(sig.id)}">Ir a ${esc(etq(sig))} \u2192</button></div>`:'';
@@ -1112,17 +1112,14 @@ function vTanda(t){
    ${S.confirm==='pre:'+t.id?`<div class="confirm">\u00bfVolver a pretraducir? Se sustituir\u00e1 el borrador actual${t.revisada?' (tu revisi\u00f3n se conserva)':''} y se gastar\u00e1n tokens otra vez${t.tokEnv?' (la vez anterior, unos '+fN(t.tokEnv)+' de entrada)':''}.<span class="sp"></span><button data-act="noConf">Cancelar</button><button class="pri" data-act="pretrad" data-id="${esc(t.id)}">Pretraducir de nuevo</button></div>`:''}
    ${t.lote?`<div class="running"><span><span class="spin"></span>En cola (env\u00edo diferido) desde las ${esc(new Date(t.lote.creado).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'}))}${t.lote.visto?' \u00b7 \u00faltima comprobaci\u00f3n, '+esc(new Date(t.lote.visto).toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})):''}</span><button class="sm" data-act="loteMirar">Comprobar ahora</button><button class="sm dan" data-act="loteOlvidar" data-id="${esc(t.id)}">Dejar de esperar</button></div>`:''}
    ${runLine(t.id)}
-   <div class="info"><span>Contexto ${ECO()?'econ\u00f3mico':'completo'}: manual, tu parte revisada y Legacy</span><span>${nRefs?`${nRefs} referencia${nRefs>1?'s':''} adjunta${nRefs>1?'s':''}`:'Sin referencias adjuntas'} \u00b7 <button class="ghost sm" data-act="view" data-v="refs">${nRefs?'Ver':'A\u00f1adir'}</button></span>${mkOn?'<span style="color:var(--s3);font-weight:600">Enmascaramiento activado</span>':''}${t.modeloIA?`<span>${t.modeloConf?'Respondi\u00f3':'Modelo'}: <strong>${esc(t.modeloIA)}</strong>${t.esfuerzoIA?' \u00b7 esfuerzo '+esc(t.esfuerzoIA):''}${t.dur?(t.diferido?` \u00b7 diferida: lleg\u00f3 en ${seg(t.dur)}`:` \u00b7 tard\u00f3 ${seg(t.dur)} (el primer texto lleg\u00f3 a los ${seg(t.durPrim)})`):''}</span>`:''}${t.tokEnv?`<span>${t.tokReal?'':'\u2248 '}${fN(t.tokEnv)} tokens de entrada${t.tokReal?'':' por ronda'}${t.tokSal?' \u00b7 '+fN(t.tokSal)+' de salida':''} \u00b7 contexto ${esc(t.ctxModo||'')}</span>`:''}</div>
-   ${t.borrador?`<div class="tools"><span>Para revisarla en DeepL:</span><button class="${t.revisada?'':'pri'} sm" data-act="copiar" data-id="${esc(t.id)}" data-c="solo">Copiar solo la traducci\u00f3n</button><button class="sm" data-act="daEnviar" data-id="${esc(t.id)}" title="A\u00f1ade los pares de esta tanda al bitexto elegido en DeepL Assistant">Enviar a DeepL Assistant</button><button class="sm" data-act="copiar" data-id="${esc(t.id)}" data-c="bor">Copiar bitexto</button><button class="sm" data-act="bajar" data-id="${esc(t.id)}" data-c="bor">Descargar .txt</button></div>
-   ${S.daAsk===t.id?`<div class="card" style="margin:8px 0"><b>C\u00f3digo de enlace de DeepL Assistant</b><p class="note" style="margin:0">Est\u00e1 en DeepL Assistant \u203a Ajustes \u203a IA \u203a Pretraducciones de Claude (\u00abCopiar el c\u00f3digo\u00bb). Solo hay que pegarlo una vez.</p><div class="row"><input type="text" data-draft="da-token" placeholder="XXXX-XXXX-XXXX" aria-label="C\u00f3digo de enlace" style="flex:1;min-width:160px"><button class="pri sm" data-act="daToken" data-id="${esc(t.id)}">Guardar y enviar</button><button class="sm" data-act="daNo">Cancelar</button></div></div>`:''}
+   ${t.borrador?`   ${S.daAsk===t.id?`<div class="card" style="margin:8px 0"><b>C\u00f3digo de enlace de DeepL Assistant</b><p class="note" style="margin:0">Est\u00e1 en DeepL Assistant \u203a Ajustes \u203a IA \u203a Pretraducciones de Claude (\u00abCopiar el c\u00f3digo\u00bb). Solo hay que pegarlo una vez.</p><div class="row"><input type="text" data-draft="da-token" placeholder="XXXX-XXXX-XXXX" aria-label="C\u00f3digo de enlace" style="flex:1;min-width:160px"><button class="pri sm" data-act="daToken" data-id="${esc(t.id)}">Guardar y enviar</button><button class="sm" data-act="daNo">Cancelar</button></div></div>`:''}
    ${pendAvisoHtml(t)}${pendAskHtml(t.id)}
    ${tabla(t,t.revisada?['bor','rev']:['bor'])}
    ${t.revisada&&nCambios?`<p class="note">Los segmentos que cambiaste est\u00e1n marcados en \u00e1mbar.</p>`:''}
    ${t.notas?`<details class="box" open><summary>Notas de la pretraducci\u00f3n</summary><div class="notas">${esc(t.notas)}</div>${t.notasMk?`<p class="note" style="margin:6px 0 0">La IA escribi\u00f3 estas notas con etiquetas; tu navegador las cambia por los nombres para que se puedan leer.</p><details class="box"><summary>Ver las notas tal como las escribi\u00f3 la IA</summary><div class="notas">${esc(t.notasMk)}</div></details>`:''}</details>`:''}
-   ${selloEnvio(t)}
    ${S.enviado[t.id]?`<details class="box"${S.verEnv===t.id?' open':''}><summary>Ver lo que se envi\u00f3 a la IA${S.enviado[t.id].includes('# ENMASCARAMIENTO')?' (enmascarado)':''}${S.comprobado&&S.comprobado[t.id]?' \u00b7 comprobado: ning\u00fan nombre oculto a la vista':''}</summary>${desglose((S.enviadoPartes||{})[t.id])}<pre class="man">${esc(S.enviado[t.id])}</pre></details>`:''}`:''}`;
   const enRev=S.mkRev&&S.mkRev.tid===t.id;
-  let h=paso(1,enRev?'':c1,'Pretraducci\u00f3n',enRev?'Revisando el enmascaramiento':t.borrador?(falt?`Faltan ${falt} segmentos`:'Hecha'):'Pendiente',enRev?'':a1,enRev?vEtiquetas(t):b1);
+  const e1=t.borrador?(falt?`Faltan ${falt}`:'Hecha'):t.lote?'En cola':'Pendiente';
   // paso 2
   const c2=t.revisada?'done':!t.borrador&&t.lote?'fut':'';
   const b2=`${t.revisada?`<p class="note" style="margin-top:0">Revisi\u00f3n guardada: cambiaste ${nCambios} de ${t.origen.length} segmentos. Ya cuenta como modelo para las tandas siguientes.</p><details class="box"><summary>Pegar otra versi\u00f3n de tu revisi\u00f3n</summary><div>`:'<p class="note" style="margin-top:0">Pega aqu\u00ed tu versi\u00f3n revisada en DeepL: el bitexto (original TAB traducci\u00f3n) o solo la columna en espa\u00f1ol, una l\u00ednea por segmento. Al guardarla pasa a formar parte del modelo de este documento, sin gastar tokens.</p>'}
@@ -1133,15 +1130,21 @@ function vTanda(t){
   const av=S.etqAviso&&S.etqAviso.tid===t.id?S.etqAviso:null;
   const b2p=av&&av.prop&&av.prop.length?`<div class="msg" style="margin-top:8px"><strong>En tu traducci\u00f3n he encontrado ${av.prop.length===1?'la forma espa\u00f1ola de 1 etiqueta':`las formas espa\u00f1olas de ${av.prop.length} etiquetas`}</strong> (sin IA). Quedan por confirmar en la tabla de etiquetas:<br>${av.prop.map(x=>'\u2022 '+esc(x.tag+' '+x.orig+' \u2192 '+x.v)).join('<br>')}<div class="row" style="margin-top:6px"><button class="sm pri" data-act="revEtq" data-v="doc">Confirmarlas en la tabla</button><button class="sm ghost" data-act="etqAviso">Entendido</button></div></div>`:'';
   const b2b=!av||!av.hechos.length&&!av.dudas.length?b2p:b2p+`<div class="msg ok" style="margin-top:8px"><strong>De tu revisi\u00f3n he aprendido ${av.hechos.length} forma${av.hechos.length===1?'':'s'} espa\u00f1ola${av.hechos.length===1?'':'s'} de etiquetas</strong>${av.hechos.length?' (con su art\u00edculo, g\u00e9nero y n\u00famero), ya aplicadas a todo el documento y guardadas en tu glosario de etiquetas:<br>'+av.hechos.map(x=>'\u2022 '+esc(x)).join('<br>'):'.'}${av.dudas.length?`<br><span class="note">No lo tengo claro en: ${av.dudas.map(esc).join('; ')}. Corr\u00edgelas t\u00fa en la lista de etiquetas.</span>`:''}<div class="row" style="margin-top:6px">${S.etqDeshacer?'<button class="sm" data-act="etqAviso" data-v="deshacer">Deshacer</button>':''}<button class="sm ghost" data-act="etqAviso">Entendido</button></div>${mkFixBar()}</div>`;
-  h+=paso(2,c2,t.borrador?'Tu revisi\u00f3n':'Tu traducci\u00f3n',t.revisada?(t.borrador?`${nCambios} cambios`:'Guardada'):!t.borrador?'Si la traduces sin pretraducir, p\u00e9gala aqu\u00ed':'Pendiente',t.revisada?`<button class="sm" data-act="copiar" data-id="${esc(t.id)}" data-c="rev">Copiar revisi\u00f3n</button>`:'',b2x());
+  const e2=t.revisada?(t.borrador?`${nCambios} cambios`:'Guardada'):!t.borrador?'Opcional':'Pendiente';
   // paso 3
   const c3=!t.revisada?'fut':(t.estado==='destilada'&&!pend.length)?'done':'';
   const b3=`${runLine(t.id)}${t.resumen?`<div class="notas">${esc(t.resumen)}</div>${vio(t)}`:(t.estado==='destilada'?'':'<p class="note" style="margin-top:0">Opcional. La IA compara tu revisi\u00f3n con su borrador y te propone normas y t\u00e9rminos para el manual. Gasta tokens; tu revisi\u00f3n ya est\u00e1 guardada como modelo aunque no lo hagas.</p>')}
    ${t.revisada&&t.estado==='revisada'?(()=>{const n=cambiosDe(t,null).ch.length,V=sinAprender();return(n<3?`<p class="note">Solo has cambiado ${n} segmento${n===1?'':'s'}: quiz\u00e1 convenga esperar a la siguiente tanda y aprender de las dos juntas.</p>`:'')+(V.length>1&&V.includes(t)?`<p class="note">Hay ${V.length} tandas revisadas sin aprender: puedes aprender de todas en una sola llamada.</p>`:'')})():''}
    ${(t.contradicciones||[]).length?`<div class="msg"><strong>Entradas del manual que tu revisi\u00f3n contradice:</strong><br>${t.contradicciones.map((c,k)=>`\u2022 ${esc(c.entrada)}: ${esc(c.motivo)} <button class="ghost sm" data-act="abrirEntrada" data-id="${esc(t.id)}" data-v="${k}">Abrir en el manual</button>`).join('<br>')}</div>`:''}
    ${props.length?`<p class="note">Decide qu\u00e9 entra en el manual. Lo que aceptes se aplicar\u00e1 desde la pr\u00f3xima tanda.</p>${barraSel(pend.map(r=>r.id),t.id)}<div class="cards">${props.map(card).join('')}</div>`:''}${desc}`;
-  h+=paso(3,c3,t.estado==='destilada'?'Lo que la IA ha aprendido':'Aprender de tu revisi\u00f3n',!t.revisada?'Despu\u00e9s de guardar tu revisi\u00f3n':t.estado!=='destilada'?'Opcional':pend.length?`${pend.length} propuesta${pend.length>1?'s':''} por decidir`:'Hecho',t.revisada&&t.estado==='revisada'?`<button class="pri" data-act="destilar" data-id="${esc(t.id)}"${busy||!sample?' disabled':''}>Aprender de la revisi\u00f3n</button>${(()=>{const V=sinAprender();return V.length>1&&V.includes(t)?`<button data-act="destilarVarias"${busy||!sample?' disabled':''}>Aprender de ${V.length===2?'las tandas '+V[0].n+' y '+V[1].n:'las tandas '+V[0].n+' a '+V[V.length-1].n}</button>`:''})()}`:'',b3);
-  return`<section class="tanda">${head}${fl}${h}${foot}</section>`;
+  const e3=!t.revisada?'Despu\u00e9s de tu revisi\u00f3n':t.estado!=='destilada'?'Opcional':pend.length?`${pend.length} por decidir`:'Hecho';
+  const a3=t.revisada&&t.estado==='revisada'?`<div class="row" style="margin-bottom:8px"><button class="pri" data-act="destilar" data-id="${esc(t.id)}"${busy||!sample?' disabled':''}>Aprender de la revisi\u00f3n</button>${(()=>{const V=sinAprender();return V.length>1&&V.includes(t)?`<button data-act="destilarVarias"${busy||!sample?' disabled':''}>Aprender de ${V.length===2?'las tandas '+V[0].n+' y '+V[1].n:'las tandas '+V[0].n+' a '+V[V.length-1].n}</button>`:''})()}</div>`:'';
+  // The three steps of a batch are tabs: the one that comes next is open; what each holds is as before.
+  const cur=+((S.tabT||{})[t.id])||(!t.borrador?(t.existente||S.adp===t.id||t.lote?1:1):!t.revisada?1:t.estado==='revisada'?3:3);
+  const TT=[[1,'Pretraducci\u00f3n',e1,c1],[2,t.borrador?'Tu revisi\u00f3n':'Tu traducci\u00f3n',e2,c2],[3,'Aprender',e3,c3]];
+  const cuerpo=enRev?vEtiquetas(t):cur===2?(c2==='fut'?'<p class="note">Primero, espera a que llegue la pretraducci\u00f3n.</p>':b2x()):cur===3?(c3==='fut'?'<p class="note">Despu\u00e9s de guardar tu revisi\u00f3n: la IA la compara con su borrador y te propone normas y t\u00e9rminos (opcional, con IA).</p>':a3+b3):b1;
+  const tabsT=enRev?'':`<div class="ttabs" role="tablist">${TT.map(([n,l,e,c])=>`<button class="ttab${cur===n?' on':''}${c==='done'?' done':''}${c==='fut'?' fut':''}" role="tab" aria-selected="${cur===n}" data-act="tabT" data-id="${esc(t.id)}" data-v="${n}"><span class="tn">${c==='done'?'\u2713':n}</span>${l}<small>${esc(e)}</small></button>`).join('')}</div>`;
+  return`<section class="tanda">${head}${estadoEnvio(t)}${fl}${tabsT}<div class="tbody">${cuerpo}</div>${foot}</section>`;
 }
 
 function vNuevo(){
@@ -2835,6 +2838,47 @@ async function adpGuardar(t){
   delete S.drafts['adp-'+t.id];S.adp=null;
   flash(t.id,'Traducci\u00f3n existente guardada. Pulsa \u00abAdaptar al estilo\u00bb para que la IA la ajuste a tu manual, tus normas y tus modelos.');
 }
+/* ---------- A batch, in order (proposal A, the owner's choice 2026-12-10) ----------
+   One bar: the action that comes next, the ways to take the text out (\u25be), the other actions (\u22ef). One grey line with
+   what went to the AI. The three steps as tabs. */
+function menuDD(label,items,title,cls){
+  const L=items.filter(Boolean);if(!L.length)return'';
+  return`<details class="dd${cls?' '+cls:''}"><summary class="ddb" title="${esc(title||label)}" aria-label="${esc(title||label)}">${label}</summary><div class="ddm">${L.join('')}</div></details>`;
+}
+function barraTanda(t,busy,corriendo){
+  const id=esc(t.id),dis=busy||!sample?' disabled':'',etqOn=mkCfg(curDoc()).on&&Masker,falt=t.borrador?t.borrador.filter(x=>!x).length:0;
+  let pri='',sec='',saca=[];const mas=[];
+  if(t.lote){}
+  else if(!t.borrador){
+    pri=`<button class="pri" data-act="pretrad" data-id="${id}"${dis}>${t.existente?'Adaptar al estilo':'Pretraducir esta tanda'}</button>`;
+    if(!t.existente)sec=`<button data-act="adpAbrir" data-id="${id}" aria-expanded="${S.adp===t.id?'true':'false'}">Adaptar una traducci\u00f3n existente\u2026</button>`;
+    if(siguientesLibres(t).length&&!S.cola)mas.push(`<button data-act="serie" data-id="${id}" aria-expanded="${S.serie===t.id?'true':'false'}"${dis}>Esta y las siguientes\u2026</button>`);
+  }else{
+    const priCopia=!falt&&!t.revisada;
+    pri=falt?`<button class="pri" data-act="faltan" data-id="${id}"${busy?' disabled':''}>Completar los ${falt} que faltan</button>`
+      :!t.revisada?`<button class="pri" data-act="copiar" data-id="${id}" data-c="solo">Copiar para DeepL</button>`
+      :t.estado==='revisada'?`<button class="pri" data-act="destilar" data-id="${id}"${dis}>Aprender de la revisi\u00f3n</button>`
+      :`<button class="pri" data-act="copiar" data-id="${id}" data-c="rev">Copiar revisi\u00f3n</button>`;
+    saca=[priCopia?'':`<button data-act="copiar" data-id="${id}" data-c="solo">Copiar solo la traducci\u00f3n</button>`,`<button data-act="daEnviar" data-id="${id}" title="A\u00f1ade los pares de esta tanda al bitexto elegido en DeepL Assistant">Enviar a DeepL Assistant</button>`,`<button data-act="copiar" data-id="${id}" data-c="bor">Copiar bitexto</button>`,`<button data-act="bajar" data-id="${id}" data-c="bor">Descargar .txt</button>`,t.revisada&&t.estado==='revisada'?`<button data-act="copiar" data-id="${id}" data-c="rev">Copiar revisi\u00f3n</button>`:''];
+    sec=`<button data-act="pretrad" data-id="${id}"${dis}>${t.existente?'Volver a adaptar':'Volver a pretraducir'}</button>`;
+  }
+  if(etqOn)mas.unshift(`<button data-act="revEtq" data-id="${id}"${busy?' disabled':''}>Revisar etiquetas</button>`);
+  mas.push(`<button class="dan" data-act="borrarTanda" data-id="${id}"${corriendo?' disabled title="Espera a que termine o detenla"':''}>Borrar tanda</button>`);
+  return`<div class="tbar">${pri}${saca.filter(Boolean).length?menuDD('\u25be',saca,'Otras formas de sacar el texto','saca'):''}${sec}${menuDD('\u22ef',mas,'M\u00e1s acciones','mas')}</div>`;
+}
+/* One grey line: what goes (or went) to the AI with this batch. */
+function estadoEnvio(t){
+  if(t.modelo)return'';
+  const nRefs=refsActivas().length,mkOn=mkCfg(curDoc()).on,x=t.envio,P=[];
+  if(t.borrador&&x)P.push(x.mk?`<span class="ok">\u2713 Enviada enmascarada \u00b7 ${x.n===1?'1 dato oculto':x.n+' datos ocultos'}</span>`:'<span class="no">Enviada sin enmascarar</span>');
+  else P.push(mkOn?'<span class="ok">Enmascarado</span>':'<span class="no">Sin enmascarar</span>');
+  if(t.modeloIA)P.push(`${esc(t.modeloIA)}${t.esfuerzoIA?' \u00b7 esfuerzo '+esc(t.esfuerzoIA):''}`);
+  if(t.borrador&&t.dur>=1000)P.push(t.diferido?`lleg\u00f3 en ${seg(t.dur)}`:`${seg(t.dur)}`);
+  if(t.borrador&&t.tokEnv)P.push(`${t.tokReal?'':'\u2248 '}${fN(t.tokEnv)} \u2192 ${fN(t.tokSal||0)} tokens`);
+  P.push(`contexto ${t.borrador&&t.ctxModo?esc(t.ctxModo):ECO()?'econ\u00f3mico':'completo'}`);
+  P.push(`${nRefs?nRefs+' referencia'+(nRefs>1?'s':''):'sin referencias'} <button class="lnk" data-act="view" data-v="refs">${nRefs?'Ver':'A\u00f1adir'}</button>`);
+  return`<div class="tstat">${P.join('<span class="dot">\u00b7</span>')}<span class="fin">${t.borrador&&x?`<button class="lnk" data-act="verEnviado" data-id="${esc(t.id)}">Ver lo enviado</button>`:''}${hb('pretrad-privacy')}</span></div>`;
+}
 /* What went to the AI with this batch, in one line: masked or not, how many names it did not see. */
 function selloEnvio(t){
   const x=t.envio;if(!t.borrador||!x)return'';
@@ -3070,11 +3114,12 @@ document.addEventListener('click',async e=>{
     case'fugaMask':b.disabled=true;await fugaMask();break;
     case'fugaEnviar':{const x=S.fugas;S.fugas=null;if(x)x.seguir(true);break}
     case'fugaNo':S.fugas=null;render();break;
-    case'verEnviado':if(S.enviado[id]){S.verEnv=id;render()}else aUmbra({sentLog:true});break;
+    case'verEnviado':if(S.enviado[id]){S.verEnv=id;(S.tabT||(S.tabT={}))[id]=1;render()}else aUmbra({sentLog:true});break;
     case'etqLuego':{const c=mkCfg(curDoc());let F=[];
       if(b.dataset.v==='todas'){const M=S.mkRevM;if(M)for(const e of M.list()){const o=origenEtq(e,c);if(o.pend&&!o.luego&&!valorEs(e))F.push(...e.forms)}}else F=JSON.parse(b.dataset.f||'[]');
       F=F.map(f=>String(f).toLowerCase());if(!F.length)break;
       await mkCambiar({luego:[...new Set([...(c.luego||[]),...F])]});flash(S.mkRev&&S.mkRev.tid||'doc',F.length===1?'Para despu\u00e9s: la pretraducci\u00f3n dejar\u00e1 el original, marcado en \u00e1mbar.':'Para despu\u00e9s: la pretraducci\u00f3n dejar\u00e1 los originales, marcados en \u00e1mbar.');break}
+    case'tabT':(S.tabT||(S.tabT={}))[id]=+b.dataset.v;render();break;
     case'adpAbrir':S.adp=S.adp===id?null:id;render();break;
     case'adpGuardar':await adpGuardar(T);break;
     case'adpQuitar':try{await db.doc(tp(T)).update({existente:null})}catch(e){}flash(T.id,'Traducci\u00f3n existente quitada: la tanda se pretraduce desde cero.');break;

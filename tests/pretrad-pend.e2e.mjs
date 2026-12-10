@@ -89,6 +89,9 @@ async function main() {
       await f.waitForFunction((i) => !!document.querySelector('td.bor') && /\[ES\]/.test(document.querySelector('main').textContent) && !document.querySelector('[data-act="mkRev"]'), id, { timeout: 20000 });
       await f.waitForTimeout(700);
     };
+    // The bar keeps the less frequent actions in menus (details): open them before clicking an item; the steps are tabs.
+    const abre = (sel) => f.evaluate((q) => { for (const b of document.querySelectorAll(q)) { const d = b.closest('details'); if (d) d.open = true; } }, sel);
+    const paso = async (id, n) => { await f.click('[data-act="tabT"][data-id="' + id + '"][data-v="' + n + '"]'); await f.waitForTimeout(200); };
     const tanda = (id) => f.evaluate(async (tid) => {
       const { openDB } = await import('/app/js/pretrad/db.js');
       const d = localStorage.getItem('pt-doc');
@@ -111,8 +114,10 @@ async function main() {
     const notice = await f.$eval('.pendmsg', n => n.textContent).catch(() => '');
     ok(/Queda 1 t.rmino sin traducir en esta tanda/.test(notice) && !!(await f.$('.pendmsg [data-act="pendIr"]')) && !!(await f.$('.pendmsg .hb[data-help="pretrad-pend"]')),
       'One notice for the batch, with a link to the row and its "?" (' + notice.slice(0, 80) + ')');
-    const sello = await f.$eval('.sello.ok', n => n.textContent).catch(() => '');
-    ok(/Enviado enmascarado: la IA no vio 1 dato oculto/.test(sello) && !!(await f.$('.sello [data-act="verEnviado"]')), 'The batch says, in one line, that it went masked (' + sello.slice(0, 70) + ')');
+    const sello = await f.$eval('.tstat', n => n.textContent).catch(() => '');
+    ok(/Enviada enmascarada . 1 dato oculto/.test(sello) && !!(await f.$('.tstat [data-act="verEnviado"]')), 'The batch says, in one grey line, that it went masked (' + sello.slice(0, 70) + ')');
+    ok(!!(await f.$('.tbar [data-act="copiar"][data-c="solo"].pri')) && !!(await f.$('.tbar details.saca [data-act="daEnviar"]')) && !!(await f.$('.tbar details.mas [data-act="borrarTanda"]')) && (await f.$$('.ttab')).length === 3,
+      'One bar: Copiar para DeepL first, the other ways out under the arrow, the rest under the dots; the steps as three tabs');
     await page.screenshot({ path: path.join(OUT, '01-pendiente.png') });
 
     // 2) Copying, downloading and sending ask first; Cancel leaves everything as it was.
@@ -121,6 +126,7 @@ async function main() {
     ok(/Queda 1 t.rmino sin traducir en esta tanda: .copiar igualmente\?/.test(ask) && !!(await f.$('.pendask [data-act="pendSi"]')), 'Copying the translation asks first (' + ask.slice(0, 70) + ')');
     await f.click('[data-act="pendNo"]');
     ok(!(await f.$('.pendask')), 'Cancel closes the question');
+    await abre('[data-act="bajar"][data-id="t001"][data-c="bor"]');
     await f.click('[data-act="bajar"][data-id="t001"][data-c="bor"]');
     ok(/exportar igualmente/.test(await f.$eval('.pendask', n => n.textContent).catch(() => '')), 'Downloading the bitext asks "exportar igualmente"');
     await f.click('[data-act="pendNo"]');
@@ -177,6 +183,7 @@ async function main() {
     await sel('t003');
     const d3 = (await tanda('t003')).borrador;
     ok(/Eastbrook Council/.test(d3[0]) && /Eastbrook Council/.test((await tanda('t004')).borrador[0]), 'The second pending term is in two batches');
+    await paso('t003', 2);
     await f.fill('[data-draft="rev-t003"]', d3[0].replace('Eastbrook Council', 'consejo municipal de Eastbrook') + '\n' + d3[1]);
     await f.click('[data-act="guardarRev"][data-id="t003"]');
     await f.waitForTimeout(1500);
@@ -192,8 +199,10 @@ async function main() {
 
     // 8) A batch translated without pretranslating: the Spanish of its tags is read from the translation, to confirm.
     await sel('t005');
+    await paso('t005', 2);
     ok(!!(await f.$('[data-draft="rev-t005"]')), 'A batch not pretranslated accepts your translation ("Tu traduccion")');
     mock.state.log = [];
+    await paso('t005', 2);
     await f.fill('[data-draft="rev-t005"]', 'La Agencia de Westvale abrio una oficina.\nNo se dijo nada nuevo al respecto.');
     await f.click('[data-act="guardarRev"][data-id="t005"]');
     await f.waitForTimeout(1500);
@@ -209,6 +218,7 @@ async function main() {
 
     // 7) Unmasking from the text: click a tag, "No enmascarar"; it can be masked again.
     await sel('t004');
+    await abre('[data-act="revEtq"][data-id="t004"]');
     await f.click('[data-act="revEtq"][data-id="t004"]');
     await f.waitForSelector('.mksegs [data-act="tkSel"]', { timeout: 8000 });
     await f.click('.mksegs [data-act="tkSel"][title*="Eastbrook"]');
@@ -223,6 +233,7 @@ async function main() {
 
     // 9) The tag table: a suggestion is in the row, to accept; a pending term can be left for later; the rest is under Mas.
     await sel('t006');
+    await abre('[data-act="revEtq"][data-id="t006"]');
     await f.click('[data-act="revEtq"][data-id="t006"]');
     await f.waitForSelector('.g-pend', { timeout: 8000 });
     ok(!!(await f.$('.g-pend [data-act="etqLuego"][data-v="todas"]')) && !(await f.$('.g-pend > .tools [data-v="copiar"]')), 'Por decidir: "Dejar ... para despues"; Copiar para DeepL moved under Mas');
