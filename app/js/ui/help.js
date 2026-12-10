@@ -92,7 +92,9 @@ const T = {
       '**Al copiar, descargar o enviar a DeepL Assistant** con t\u00e9rminos pendientes, Pretraducir pregunta antes; puede seguir igualmente.'] ] },
   'pretrad-tags': { t: 'Tabla de etiquetas', b: [
     'Cada nombre que se oculta a la IA, con su forma espa\u00f1ola. Lo \u00abPor decidir\u00bb no tiene forma todav\u00eda: escr\u00edbala aqu\u00ed, con su art\u00edculo si lo lleva (\u00abla Oficina\u2026\u00bb da g\u00e9nero y n\u00famero).',
-    ['**Desenmascarar**: pulse una etiqueta en el texto de la tanda y elija \u00abNo enmascarar\u00bb. Lo desenmascarado queda en \u00abNo se enmascaran\u00bb, con \u00abvolver a enmascarar\u00bb.',
+    ['**Por decidir**: cada fila tiene tres salidas: **Aceptar** la forma espa\u00f1ola (si hay una sugerencia, de su glosario, de DeepL Assistant o de su traducci\u00f3n, ya est\u00e1 escrita), **Despu\u00e9s** (la pretraducci\u00f3n deja el original, marcado en \u00e1mbar, para decidirla en contexto) o **No enmascarar**. El tipo, el art\u00edculo y el original est\u00e1n en \u22ef.',
+      '**M\u00e1s**: copiar los nombres para DeepL y pegar sus traducciones, que investigue DeepL Assistant o preguntar a una IA (solo la lista de nombres).',
+      '**Desenmascarar**: pulse una etiqueta en el texto de la tanda y elija \u00abNo enmascarar\u00bb. Lo desenmascarado queda en \u00abNo se enmascaran\u00bb, con \u00abvolver a enmascarar\u00bb.',
       '**Enmascarar algo m\u00e1s**: selecci\u00f3nelo con el rat\u00f3n en el texto.',
       'Lo que escribe se guarda solo, pasa a su glosario de etiquetas y se aplica a las pretraducciones que a\u00fan no ha revisado (sin IA).',
       'Al guardar su revisi\u00f3n, Pretraducir aprende las formas espa\u00f1olas que puso a los nombres (tambi\u00e9n a los que estaban por decidir) y las aplica igual; puede deshacerlo.',
