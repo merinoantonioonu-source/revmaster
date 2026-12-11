@@ -113,6 +113,12 @@ See `docs/ARQUITECTURA.md` (contracts between modules) and `docs/PROPUESTA.md` (
   (`revMax`, then the rest in order while there is room). `daTerminos`: the entries of the DeepL Assistant glossaries
   (`config/nombresDA`) found in the batch, not already behind a tag, go masked as "Terminologia". Each batch stores what it
   carried (`envio.rx`) and shows it under the status line ("La IA recibio: ..."). `tests/pretrad-ctx.e2e.mjs`.
+  DeepL Assistant 7.28.0: `names` with `all` (feature `names_all`) also brings the glossary terms in lower case (`c:1` in
+  `config/nombresDA`): they go to the AI as terminology and never feed the masker (`S.nombresDA` = names only). `quotes`
+  (feature `quotes`, `daCitas` before each batch): what DA's Citas section finds for each original (its bitexts, COMeT's
+  Speech reuse search) with the official translation, kept in the batch (`t.citas`), sent as kind `refs` (open, like the
+  references: the owner's third exception), pink in the original (`celdaCita`), counted in `rx.cit`, and the AI-free
+  warning `CIT` when the draft shares too little of an official translation (`citaAvisos`). Not in Revisar.
   `vUsa` ("Lo que usa la IA", in the document's header, folded by default, `S.usaOpen`): one row per source with its figure.
   "Anadir mas" (`addModelo`) inserts new model parts (ids `m...`) after the last one and moves every later batch down
   (`n` and `ini`). Proposals not accepted do not reach the AI: the header says so, "Aceptar todas" = `bulk('tal')`

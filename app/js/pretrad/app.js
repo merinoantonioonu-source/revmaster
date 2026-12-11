@@ -501,7 +501,7 @@ const ctxManual=(en,es)=>({en:norm(en),es:es?norm(es):'',generos:generosDe((S.ta
 /* ---------- Control sin IA de cada pretraducci\u00f3n (fase 6) ----------
    controlar(original, traducci\u00f3n, ctx) \u2192 [{cod, msg}]. ctx: {lex: filas del manual (l\u00e9xico), prev: traducci\u00f3n del
    segmento anterior, origPrev: su original, frec: palabras frecuentes en la tanda}. Pura: las pruebas la cargan sola. */
-const CONTROLES={CIF:'Cifras',SIG:'Signaturas y resoluciones',FEC:'Fechas e intervalos',N1:'Calco N1',GER:'Gerundio de consecuencia',COMA:'Coma tras subordinada antepuesta',REP:'Repeticiones',LEX:'L\u00e9xico del manual',COM:'Comillas y rayas',ACT:'F\u00f3rmulas de acta',INT:'Integridad'};
+const CONTROLES={CIF:'Cifras',SIG:'Signaturas y resoluciones',FEC:'Fechas e intervalos',N1:'Calco N1',GER:'Gerundio de consecuencia',COMA:'Coma tras subordinada antepuesta',REP:'Repeticiones',LEX:'L\u00e9xico del manual',COM:'Comillas y rayas',ACT:'F\u00f3rmulas de acta',INT:'Integridad',CIT:'Cita oficial'};
 const MES_EN=['january','february','march','april','may','june','july','august','september','october','november','december'];
 const MES_ES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 /* Gerundios que suelen expresar consecuencia (\u00ab, aumentando los precios\u00bb); los de modo o simultaneidad no avisan. */
@@ -617,14 +617,24 @@ function controlTanda(t,silencio,manual,extra={}){
 /* Palabras largas corrientes en tus traducciones (Legacy, lado espa\u00f1ol): no cuentan como repetici\u00f3n llamativa. */
 function comunesDe(es){const c=new Map(),n=es.length;for(const x of es)for(const w of new Set((String(x).match(/(?<![\p{L}])\p{Ll}[\p{L}]{7,}/gu)||[]).map(sinTildes)))c.set(w,(c.get(w)||0)+1);return new Set([...c].filter(([w,k])=>k/n>0.002).map(x=>x[0]))}
 
+/* A quotation the draft does not reproduce (no AI): a passage that is most of its bitext segment (share 60 % or more) whose
+   official translation shares less than half of its runs of three words with the draft. */
+const trigr=x=>{const w=sinTildes(String(x||'')).match(/[\p{L}\p{N}]+/gu)||[],g=new Set();for(let i=0;i+2<w.length;i++)g.add(w[i]+' '+w[i+1]+' '+w[i+2]);return g};
+function citaAvisos(t,i){
+  const b=t.borrador&&t.borrador[i];if(!b)return[];const out=[],gb=trigr(b);
+  for(const q of (t.citas||{})[i]||[]){if(q.sh<60)continue;const g=trigr(q.t);if(g.size<3)continue;let n=0;for(const x of g)if(gb.has(x))n++;
+    if(n/g.size<0.5*q.sh/100)out.push({cod:'CIT',msg:`No reproduce la traducci\u00f3n oficial de la cita (\u00ab${q.b}\u00bb): \u00ab${q.t.length>160?q.t.slice(0,160)+'\u2026':q.t}\u00bb.`})}
+  return out;
+}
 /* Los avisos de una tanda en la app: con el manual vigente, las palabras corrientes de Legacy y lo silenciado. */
 function avisosDe(t){
   if(!t||!t.borrador||t.modelo)return null;
-  const man=manualEfectivo(),sil=S.ajustes.silencio||[],k=t.id+'|'+t.borrador.join('\u0001').length+'|'+(t.fBorrador||0)+'|'+sil.join()+'|'+man.length+'|'+(S.lexico?1:0);
+  const man=manualEfectivo(),sil=S.ajustes.silencio||[],k=t.id+'|'+t.borrador.join('\u0001').length+'|'+(t.fBorrador||0)+'|'+sil.join()+'|'+man.length+'|'+(S.lexico?1:0)+'|'+Object.keys(t.citas||{}).length;
   const c=avisosDe.cache||(avisosDe.cache=new Map());if(c.has(k))return c.get(k);
   if(S.legacy&&!S.comunes)S.comunes=comunesDe(S.legacy.es);
   const ingles=S.lexico?(x=>x.split(/\s+/).every(w=>S.lexico.en.has(w))&&x.split(/\s+/).some(w=>!S.lexico.es.has(w))):null;
   const A=controlTanda(t,sil,man,{comunes:S.comunes||new Set(),...(ingles?{ingles}:{})});
+  if(!sil.includes('CIT')&&t.citas)A.forEach((a,i)=>{for(const m of citaAvisos(t,i))a.push(m)});
   c.set(k,A);if(c.size>60)c.delete(c.keys().next().value);return A;
 }
 
@@ -1045,6 +1055,7 @@ function vUsa(d){
     fila('man','Manual de estilo',man?esc(manOrigen()):'Falta',B('view','manual',man?'Abrir':'Cargarlo'),!man),
     fila('nor','Normas y t\u00e9rminos aceptados',`${fN(act.length)}`,B('view','normas','Ver')),
     fila('da','Glosarios de DeepL Assistant',nDa?`${fN(nDa)} t\u00e9rminos \u00b7 van los que aparecen en la tanda`:S.ajustes.daToken?'Sin leer todav\u00eda':'Sin conectar',S.ajustes.daToken&&daPuede('names')?B('daAj','nombres',nDa?'Actualizar':'Leerlos'):B('ajPanel',null,'Ajustes de IA'),!nDa),
+    fila('cit','Citas de tus bitextos (DeepL Assistant)',daPuede('quotes')?'Se buscan en cada tanda \u00b7 van con su traducci\u00f3n oficial':S.ajustes.daToken?'Sin permiso en DeepL Assistant':'Sin conectar',daPuede('quotes')?'':`<span class="note" title="${esc(daPorque('quotes'))}">${S.ajustes.daToken?'Casilla \u00abBuscar citas en mis bitextos\u00bb':''}</span>`+B('ajPanel',null,'Ajustes de IA')),
     fila('ref','Referencias y modelos de estilo',R.length?`${R.length} activa${R.length>1?'s':''}${nEst?` (${nEst} de estilo)`:''}`:'Ninguna',B('view','refs',R.length?'Ver':'A\u00f1adir')),
     fila('leg','Legacy',S.legacy?`${fN(S.legacy.n)} segmentos \u00b7 van las coincidencias`:'Sin cargar',B('view','legacy',S.legacy?'Ver':'Cargarlo'),!S.legacy)
   ].join('');
@@ -1105,13 +1116,20 @@ function vDoc(){
   ${S.mkRev&&S.mkRev.tid==='__doc'?`<section class="panel">${vEtiquetas(tandaRev())}</section>`:t?vTanda(t):''}`;
 }
 
+/* The original with its quoted passages in pink (DeepL Assistant's Citas) and, under it, where they come from. */
+function celdaCita(t,i,o){
+  const Q=(t.citas||{})[i];if(!Q||!Q.length)return esc(o);
+  const f=new Uint8Array(o.length);for(const q of Q)for(const[a,z]of q.sp||[])for(let k=Math.max(0,a);k<Math.min(o.length,z);k++)f[k]=1;
+  let h='',k=0;while(k<o.length){let e=k;while(e<o.length&&f[e]===f[k])e++;h+=f[k]?`<mark class="cita">${esc(o.slice(k,e))}</mark>`:esc(o.slice(k,e));k=e}
+  return`${h}<details class="cita"><summary>Cita${Q.length>1?'s':''} de tus bitextos (${Q.length})</summary>${Q.map(q=>`<div class="citaq"><b>${esc(q.b)}</b> <span class="note">${q.sh} % reutilizado</span><div>${esc(q.t)}</div></div>`).join('')}</details>`;
+}
 function tabla(t,cols){
   const AV=cols.includes('bor')?avisosDe(t):null,solo=AV&&S.soloAv&&S.soloAv[t.id];
   const rows=t.origen.map((o,i)=>{
     const b=t.borrador?.[i]||'',r=t.revisada?.[i]||'',chg=t.revisada&&t.borrador&&clean(b)!==clean(r),av=AV&&AV[i]||[];
     if(solo&&!av.length)return'';
     const marca=av.length?`<details class="aviso"><summary title="${esc(av.map(a=>a.msg).join('\n'))}">\u26a0 ${av.length} aviso${av.length>1?'s':''}</summary><ul>${av.map(a=>`<li><b>${esc(CONTROLES[a.cod])}:</b> ${esc(a.msg)} <button class="ghost sm" data-act="silenciar" data-v="${a.cod}" title="Deja de comprobar \u00ab${esc(CONTROLES[a.cod])}\u00bb en todas las tandas">No avisar m\u00e1s de esto</button></li>`).join('')}</ul></details>`:'';
-    return`<tr class="${chg?'chg':''}${t.borrador&&!b&&!t.modelo?' miss':''}${av.length?' av':''}"><td class="num">${t.ini+i}</td><td>${esc(o)}</td>${cols.includes('bor')?`<td class="bor">${b?bordHtml(t,i,b):'<em>(falta)</em>'}${marca}</td>`:''}${cols.includes('rev')?`<td class="rev">${esc(r)}</td>`:''}</tr>`;
+    return`<tr class="${chg?'chg':''}${t.borrador&&!b&&!t.modelo?' miss':''}${av.length?' av':''}"><td class="num">${t.ini+i}</td><td>${celdaCita(t,i,o)}</td>${cols.includes('bor')?`<td class="bor">${b?bordHtml(t,i,b):'<em>(falta)</em>'}${marca}</td>`:''}${cols.includes('rev')?`<td class="rev">${esc(r)}</td>`:''}</tr>`;
   }).join('');
   const nA=AV?AV.flat().length:0,nS=AV?AV.filter(a=>a.length).length:0;
   const cab=AV&&!t.modelo&&nA?`<div class="tools ctl"><span><b>\u26a0 ${nA} aviso${nA>1?'s':''}</b> en ${nS} segmento${nS>1?'s':''} <span class="note">(comprobaci\u00f3n autom\u00e1tica, sin IA)</span></span>${nA?`<label style="margin:0;font-weight:400;display:flex;gap:6px;align-items:center"><input type="checkbox" data-soloav="${esc(t.id)}"${solo?' checked':''}> Solo con avisos</label>${t.revisada?'':`<button class="sm" data-act="corregirAv" data-id="${esc(t.id)}"${S.run||!sample?' disabled':''} title="Env\u00eda solo esos segmentos y sus avisos; gasta tokens">Pedir a la IA que corrija solo los segmentos con avisos</button>`}`:''}</div>`:'';
@@ -1875,7 +1893,7 @@ const coste=u=>{if(typeof u.coste==='number')return u.coste;const mi=null,p=PREC
 /* Tama\u00f1o de cada parte de un env\u00edo, en tokens estimados (un token \u2248 3 caracteres). */
 function desglose(m){if(!m)return'';const E=Object.entries(m).sort((a,b)=>b[1]-a[1]),tot=E.reduce((a,x)=>a+x[1],0);return`<p class="note" style="margin:6px 0">Unos ${fN(tot)} tokens de entrada (estimados): ${E.map(([k,n])=>`${esc(PARTE_NOM[k]||k)} ${fN(n)}`).join(' \u00b7 ')}.</p>`}
 const medirPartes=P=>{const o={};for(const k in P||{}){const n=Math.round(String(P[k]||'').length/3);if(n)o[k]=n}return o};
-const PARTE_NOM={instrucciones:'Instrucciones',formato:'Formato',reglasMascara:'Reglas del enmascaramiento',manual:'Manual (prosa)',entradas:'Entradas del manual',aprendido:'Lo aprendido',leyenda:'Leyenda de etiquetas',revisada:'Tu parte revisada',estilo:'Modelos de estilo',referencias:'Referencias',legacy:'Legacy',segmentos:'Segmentos',contexto:'Contexto',listas:'Normas ya aprendidas',revision:'Tu revisi\u00f3n'};
+const PARTE_NOM={instrucciones:'Instrucciones',formato:'Formato',reglasMascara:'Reglas del enmascaramiento',manual:'Manual (prosa)',entradas:'Entradas del manual',aprendido:'Lo aprendido',leyenda:'Leyenda de etiquetas',revisada:'Tu parte revisada',estilo:'Modelos de estilo',referencias:'Referencias',citas:'Citas de tus bitextos',daTerminos:'T\u00e9rminos de tus glosarios',legacy:'Legacy',segmentos:'Segmentos',contexto:'Contexto',listas:'Normas ya aprendidas',revision:'Tu revisi\u00f3n'};
 const usd=c=>(c<0.995?c.toFixed(3):c.toFixed(2)).replace('.',',')+' $';
 const NOMBRE_MOD=id=>{for(const k in S.aiInfo){const i=S.aiInfo[k];if(i&&i.modelId===id&&i.label)return i.label}return String(id||'').replace(/^claude-/,'')};
 const ESF_TXT={high:'alto',medium:'medio',low:'bajo'};
@@ -2162,7 +2180,7 @@ function buildPrompt(t,idxs,M0){
   const ctx=sig?`## Contexto que sigue (no lo traduzcas)\n\n${sig.origen.slice(0,3).map(x=>M.mask(x,'en')).join('\n')}`:'';
   // Legacy sin repetir lo que ya va en las entradas del manual o en la parte revisada.
   const leg=refsLegacy(idxs.map(q),{evitar:norm(MP.tablas+'\n'+MP.aprendido+'\n'+PV.map(x=>x.o).join('\n'))});
-  const rf=refsPrompt(idxs.map(q)),est=estiloPrompt(idxs.map(q));
+  const rf=refsPrompt(idxs.map(q)),est=estiloPrompt(idxs.map(q)),cit=citasPrompt(t,idxs);
   const leyenda=M0?MK_LEYENDA(M.legend(seg)):'';
   const FMT=formato();
   const A=`${INSTR}
@@ -2174,7 +2192,7 @@ ${M0?'\n'+MK_REGLAS+'\n':''}
 ${MP.prosa}`;
   const entradas=(MP.tablas?`## Entradas del manual para este env\u00edo\n\n${MP.tablas}\n\n`:'')+(MP.aprendido?MP.aprendido.replace(/^---\s*/,'')+'\n\n':'');
   let modeloM=prevM.join('\n');
-  const fixed=A+modeloM+entradas+leyenda+seg+leg+rf+est+ctx+daT.txt;
+  const fixed=A+modeloM+entradas+leyenda+seg+leg+rf+est+cit+ctx+daT.txt;
   const budget=230000-bytes(fixed);
   let modelo=prev.join('\n');
   if(bytes(modelo)>budget){const acc=[];let b=0;for(let i=prev.length-1;i>=0;i--){const l=bytes(prev[i])+1;if(b+l>budget)break;acc.unshift(prev[i]);b+=l}modelo='(Solo los segmentos revisados m\u00e1s recientes.)\n'+acc.join('\n')}
@@ -2199,6 +2217,10 @@ ${daT.txt}
 ## Otras traducciones m\u00edas que debes imitar (modelo de estilo: copia la manera, no el contenido)
 
 \u0001E\u0001
+`:''}${cit?`
+## Citas de mis bitextos que reutilizan estos segmentos ([n\u00ba] bitexto, original y traducci\u00f3n oficial): reproduce la traducci\u00f3n oficial del pasaje citado y adapta solo el tiempo, la persona o la concordancia
+
+\u0001C\u0001
 `:''}${rf?`
 ## Mis referencias para este encargo (mandan en terminolog\u00eda, nombres oficiales y citas)
 
@@ -2220,15 +2242,15 @@ Responde con el formato de \u00abFORMATO DE LA RESPUESTA\u00bb, del principio.`;
   buildPrompt.lastTools=tools;
   /* The parts as the gateway sends them: the translator's Legacy and references (and the style models among them)
      as they are, the owner's exception; everything else is the masked document, watched by the net. */
-  const ABIERTAS={'\u0001E\u0001':['style',est],'\u0001R\u0001':['refs',rf],'\u0001L\u0001':['legacy',leg]};
+  const ABIERTAS={'\u0001E\u0001':['style',est],'\u0001R\u0001':['refs',rf],'\u0001C\u0001':['refs',cit],'\u0001L\u0001':['legacy',leg]};
   const parts=[{kind:'fixed',text:A}];if(DM)parts.push({kind:'masked',text:DM});
-  for(const x of B.split(/(\u0001[ERL]\u0001)/)){if(!x)continue;const o=ABIERTAS[x];parts.push(o?{kind:o[0],text:o[1]}:{kind:'masked',text:x})}
-  const partes={instrucciones:INSTR,formato:FMT,reglasMascara:M0?MK_REGLAS:'',manual:MP.prosa,entradas:MP.tablas,aprendido:MP.aprendido,leyenda,revisada:(DM?DM+'\n':'')+modelo,daTerminos:daT.txt,estilo:est,referencias:rf,legacy:leg,segmentos:seg,contexto:ctx};
+  for(const x of B.split(/(\u0001[ERCL]\u0001)/)){if(!x)continue;const o=ABIERTAS[x];parts.push(o?{kind:o[0],text:o[1]}:{kind:'masked',text:x})}
+  const partes={instrucciones:INSTR,formato:FMT,reglasMascara:M0?MK_REGLAS:'',manual:MP.prosa,entradas:MP.tablas,aprendido:MP.aprendido,leyenda,revisada:(DM?DM+'\n':'')+modelo,daTerminos:daT.txt,estilo:est,referencias:rf,citas:cit,legacy:leg,segmentos:seg,contexto:ctx};
   const filasTabla=x=>(String(x||'').match(/^\|.*\|\s*$/gm)||[]).length-2*(String(x||'').match(/^\|\s*:?-{3,}/gm)||[]).length;
   const rx={mod:MV.length?[MV.length,S.tandas.filter(x=>x.modelo).reduce((a,x)=>a+x.origen.length,0)]:null,
     rev:[PV.length,S.tandas.filter(x=>!x.modelo&&x.n<t.n&&x.revisada).reduce((a,x)=>a+x.origen.length,0)],
     man:Math.max(0,filasTabla(MP.tablas)),apr:(MP.aprendido.match(/^### /gm)||[]).length+Math.max(0,filasTabla(MP.aprendido)),
-    da:daT.n,leg:(leg.match(/^\[/gm)||[]).length,est:(est.match(/^### /gm)||[]).length,ref:(rf.match(/^### /gm)||[]).length};
+    da:daT.n,leg:(leg.match(/^\[/gm)||[]).length,est:(est.match(/^### /gm)||[]).length,ref:(rf.match(/^### /gm)||[]).length,cit:idxs.filter(i=>(t.citas||{})[i]&&t.citas[i].length).length};
   return{prompt:parts.map(p=>p.text).join(''),bloqueA:A,src,tools,partes,parts,cacheParts:DM?2:0,rx};
 }
 function parseOut(text){
@@ -2292,6 +2314,7 @@ async function pretraducir0(t,soloFaltan,op={}){
   let aviso='';
   try{
     const M=await getMasker();
+    await daCitas(t).catch(()=>null);
     const diferido=S.ajustes.envio==='diferido'&&aiDefer();
     if(diferido&&S.ajustes.contexto==='full')S.ajustes={...S.ajustes,contexto:'eco'};
     const{prompt,src,partes,parts,cacheParts,rx}=buildPrompt(t,idxs,M);
@@ -2819,8 +2842,8 @@ const DA_ERR={timeout:()=>`No encuentro DeepL Assistant en esta p\u00e1gina. Com
   too_many:()=>'DeepL Assistant acepta como mucho 15 nombres por petici\u00f3n cuando investiga.',
   perm:()=>'En DeepL Assistant no est\u00e1 permitida esa funci\u00f3n: m\u00e1rcala en Ajustes \u203a IA \u203a Pretraducciones de Claude.'};
 /* Qu\u00e9 necesita cada funci\u00f3n y por qu\u00e9 est\u00e1 desactivada, para decirlo junto al bot\u00f3n. */
-const DA_FUNC={pull:'Leer mis revisiones',names:'Leer los nombres de mis glosarios',manual:'Leer mis reglas y giros',glossary_put:'Un glosario propio de la app',tags:'Un glosario propio de la app'};
-const DA_VER={tags:'7.23.0'},verNum=v=>String(v||'').split('.').map(n=>+n||0).reduce((a,n,i)=>a+n*Math.pow(1000,2-i),0);
+const DA_FUNC={pull:'Leer mis revisiones',names:'Leer los t\u00e9rminos de mis glosarios',quotes:'Buscar citas en mis bitextos',manual:'Leer mis reglas y giros',glossary_put:'Un glosario propio de la app',tags:'Un glosario propio de la app'};
+const DA_VER={tags:'7.23.0',quotes:'7.28.0'},verNum=v=>String(v||'').split('.').map(n=>+n||0).reduce((a,n,i)=>a+n*Math.pow(1000,2-i),0);
 const daPuede=f=>!!(S.da&&S.da.estado==='ok'&&(S.da.features||[]).includes(f));
 function daPorque(f){
   const d=S.da;if(!S.ajustes.daToken)return'Falta el c\u00f3digo de enlace de DeepL Assistant (Ajustes de IA \u203a DeepL Assistant).';
@@ -2852,13 +2875,35 @@ async function daComprobar(){
 /* Los nombres de tus glosarios de DeepL Assistant, una vez al d\u00eda como mucho (o con el bot\u00f3n): alimentan la detecci\u00f3n
    y la resoluci\u00f3n autom\u00e1tica de etiquetas. */
 async function daNombres(forzar){
-  const c=S.nombresDAcfg||{};
-  if(!forzar&&c.fecha&&Date.now()-c.fecha<864e5)return;
-  const r=await daPedir({type:'names',token:S.ajustes.daToken},8000);
+  const c=S.nombresDAcfg||{},todos=daPuede('names_all');
+  // DeepL Assistant 7.28.0 also gives the terms in lower case (`common`): they go to the AI as terminology, never masked.
+  if(!forzar&&c.fecha&&Date.now()-c.fecha<864e5&&(!todos||c.todos))return;
+  const r=await daPedir({type:'names',token:S.ajustes.daToken,...(todos?{all:true}:{})},12000);
   if(!r.ok){if(forzar)S.flash.da=(DA_ERR[r.reason]||(()=>'DeepL Assistant no ha podido responder.'))();render();return}
-  const L=(r.names||[]).filter(x=>x&&x.term&&x.es).slice(0,5000).map(x=>({t:String(x.term),e:String(x.es),w:String(x.where||'')}));
-  try{await db.doc('config/nombresDA').set({L,fecha:Date.now()})}catch{}
-  if(forzar){S.flash.da=`Tra\u00eddos ${fN(L.length)} nombres de tus glosarios de DeepL Assistant.`;render()}
+  const L=(r.names||[]).filter(x=>x&&x.term&&x.es).slice(0,20000).map(x=>({t:String(x.term),e:String(x.es),w:String(x.where||''),...(x.common?{c:1}:{})}));
+  try{await db.doc('config/nombresDA').set({L,fecha:Date.now(),...(todos?{todos:true}:{})})}catch{}
+  if(forzar){const nc=L.filter(x=>x.c).length;S.flash.da=`Tra\u00eddos ${fN(L.length)} t\u00e9rminos de tus glosarios de DeepL Assistant${nc?` (${fN(L.length-nc)} nombres y ${fN(nc)} t\u00e9rminos corrientes)`:''}.`;render()}
+}
+/* The quotations of a batch (DeepL Assistant 7.28.0, box "Buscar citas en mis bitextos"): what its section Citas would show
+   for each original, the passages of the translator's bitexts it reuses with their official translation. Kept in the batch
+   (`citas`: {index: [{b: bitext, s, t, sh: share, sp: [[start, end]]}]}); they go to the AI as references. */
+async function daCitas(t){
+  if(!S.ajustes.daToken||!daPuede('quotes'))return null;
+  if(S.run&&S.run.tid===t.id){S.run.msg='Buscando citas en tus bitextos (DeepL Assistant)\u2026';updRun()}
+  const r=await daPedir({type:'quotes',token:S.ajustes.daToken,originals:t.origen.slice(0,300)},45000);
+  if(!r.ok)return null;
+  const k=x=>String(x||'').replace(/[\s\u00a0\u202f]+/g,' ').trim(),by=new Map((r.results||[]).map(x=>[k(x.source),x])),citas={};
+  t.origen.forEach((o,i)=>{const x=by.get(k(o));if(!x||!Array.isArray(x.quotes)||!x.quotes.length)return;
+    const igual=k(o)===o;citas[i]=x.quotes.slice(0,4).map(q=>({b:String(q.name||''),s:String(q.s||''),t:String(q.t||''),sh:+q.share||0,sp:igual&&Array.isArray(q.spans)?q.spans.filter(p=>Array.isArray(p)&&p[1]>p[0]):[]}))});
+  t.citas=citas;
+  try{await db.doc(tp(t)).update({citas})}catch{}
+  return citas;
+}
+/* The quotations of these segments, for the prompt (open, as the references). */
+function citasPrompt(t,idxs){
+  const C=t.citas||{},out=[];let b=0;
+  for(const i of idxs)for(const q of C[i]||[]){const l=`[${t.ini+i}] \u00ab${q.b}\u00bb\nEN: ${q.s}\nES: ${q.t}`;if(b+l.length>15000)break;out.push(l);b+=l.length+2}
+  return out.join('\n\n');
 }
 /* Tu revisi\u00f3n, tra\u00edda de DeepL Assistant: la versi\u00f3n final de su registro o la de la memoria (al pulsar \u00abCopiar\u00bb en DeepL). */
 async function daTraer(t){
@@ -2899,10 +2944,11 @@ function vDA(){
   <p class="note">${esc(daEstadoTxt())}</p>
   ${S.flash.da?`<div class="msg">${esc(S.flash.da)}</div>`:''}
   <div class="row"><input type="text" data-draft="da-token-aj" placeholder="${tok?esc(tok):'C\u00f3digo de enlace: XXXX-XXXX-XXXX'}" aria-label="C\u00f3digo de enlace de DeepL Assistant" style="flex:1;min-width:160px"><button class="sm" data-act="daAj" data-v="token">${tok?'Cambiar el c\u00f3digo':'Guardar el c\u00f3digo'}</button><button class="sm" data-act="daAj" data-v="ping"${tok?'':' disabled'}>Comprobar</button></div>
-  ${ok?`<p class="note" style="margin:6px 0 2px">Funciones permitidas en DeepL Assistant: ${['send','terms','pull','names','manual','glossary_put','tags'].map(f=>`${(d.features||[]).includes(f)?'\u2713':'\u2717'} ${esc({send:'recibir tandas',terms:'buscar nombres',pull:'leer tus revisiones',names:'leer los nombres de tus glosarios',manual:'leer tus reglas y giros',glossary_put:'escribir en su glosario de etiquetas',tags:'darme las etiquetas que marcas'}[f])}`).join(' \u00b7 ')}.</p>
+  ${ok?`<p class="note" style="margin:6px 0 2px">Funciones permitidas en DeepL Assistant: ${['send','terms','pull','names','manual','glossary_put','tags','quotes'].map(f=>`${(d.features||[]).includes(f)?'\u2713':'\u2717'} ${esc({send:'recibir tandas',terms:'buscar nombres',pull:'leer tus revisiones',names:'leer los t\u00e9rminos de tus glosarios',manual:'leer tus reglas y giros',glossary_put:'escribir en su glosario de etiquetas',tags:'darme las etiquetas que marcas',quotes:'buscar citas en tus bitextos'}[f])}`).join(' \u00b7 ')}.</p>
+  ${!(d.features||[]).includes('quotes')?`<p class="note" style="margin:2px 0">Para que cada tanda lleve las citas de tus bitextos con su traducci\u00f3n oficial, activa en DeepL Assistant (versi\u00f3n ${DA_VER.quotes} o posterior), en Ajustes, la casilla \u00abBuscar citas en mis bitextos\u00bb.</p>`:''}
   ${!(d.features||[]).includes('tags')&&verNum(d.version)>=verNum(DA_VER.tags)?`<p class="note" style="margin:2px 0">Para que la app enmascare lo que marques en DeepL Assistant, activa all\u00ed, en Ajustes, la casilla \u00abUn glosario propio de la app\u00bb.</p>`:''}
   ${S.daTagsErr?`<div class="msg err">${esc(S.daTagsErr)}</div>`:''}
-  <div class="row"><button class="sm" data-act="daAj" data-v="nombres"${daPuede('names')?'':` disabled title="${esc(daPorque('names'))}"`}>Traer los nombres de mis glosarios</button>${S.nombresDAcfg&&S.nombresDAcfg.fecha?`<span class="note">${fN((S.nombresDAcfg.L||[]).length)} nombre${(S.nombresDAcfg.L||[]).length===1?'':'s'}, del ${esc(new Date(S.nombresDAcfg.fecha).toLocaleDateString('es-ES'))}</span>`:''}</div>`:''}`;
+  <div class="row"><button class="sm" data-act="daAj" data-v="nombres"${daPuede('names')?'':` disabled title="${esc(daPorque('names'))}"`}>Traer los t\u00e9rminos de mis glosarios</button>${S.nombresDAcfg&&S.nombresDAcfg.fecha?`<span class="note">${fN((S.nombresDAcfg.L||[]).length)} t\u00e9rmino${(S.nombresDAcfg.L||[]).length===1?'':'s'}, del ${esc(new Date(S.nombresDAcfg.fecha).toLocaleDateString('es-ES'))}</span>`:''}</div>`:''}`;
 }
 
 async function daEnviar(t){
@@ -3004,6 +3050,7 @@ function rxTxt(r){
   if(r.leg)P.push(`${fN(r.leg)} coincidencia${r.leg>1?'s':''} de Legacy`);
   if(r.est)P.push(`${r.est} modelo${r.est>1?'s':''} de estilo`);
   if(r.ref)P.push(`${r.ref} referencia${r.ref>1?'s':''}`);
+  if(r.cit)P.push(`citas de tus bitextos en ${r.cit} segmento${r.cit>1?'s':''}`);
   return P.join(' \u00b7 ');
 }
 /* What went to the AI with this batch, in one line: masked or not, how many names it did not see. */
@@ -3338,7 +3385,7 @@ function suscribir(){
   db.collection('medidas').onSnapshot(s=>{S.medidas=s.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>(a.fecha||0)-(b.fecha||0));if(S.view==='calidad')render()},()=>{});
   db.collection('uso').onSnapshot(s=>{S.uso=s.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>a.fecha-b.fecha);if(S.view==='gasto')render()},()=>{});
   db.doc('config/ajustes').onSnapshot(s=>{if(s.exists){const a=s.data();S.ajustes={esfuerzo:ESFUERZOS.some(e=>e[0]===a.esfuerzo)?a.esfuerzo:'high',contexto:a.contexto==='full'?'full':'eco',envio:a.envio==='diferido'?'diferido':'inmediato',daToken:typeof a.daToken==='string'?a.daToken:'',notas:NOTAS_TXT[a.notas]?a.notas:'breves',silencio:Array.isArray(a.silencio)?a.silencio.filter(k=>CONTROLES[k]):[],revMax:a.revMax===15000?15000:24000,experimento:a.experimento&&a.experimento.revMax===15000?a.experimento:null};render();if(S.ajustes.daToken&&!S.daInit){S.daInit=true;setTimeout(()=>daComprobar().catch(()=>{}),800)}}},()=>{});
-  db.doc('config/nombresDA').onSnapshot(s=>{const d=s.exists?s.data():null;S.nombresDAcfg=d&&Array.isArray(d.L)?d:null;S.nombresDA=S.nombresDAcfg?S.nombresDAcfg.L.map(x=>x.t):[];S.nombresDAmap=new Map((S.nombresDAcfg?S.nombresDAcfg.L:[]).map(x=>[x.t.toLowerCase(),x]))},()=>{});
+  db.doc('config/nombresDA').onSnapshot(s=>{const d=s.exists?s.data():null;S.nombresDAcfg=d&&Array.isArray(d.L)?d:null;S.nombresDA=S.nombresDAcfg?S.nombresDAcfg.L.filter(x=>!x.c).map(x=>x.t):[];S.nombresDAmap=new Map((S.nombresDAcfg?S.nombresDAcfg.L:[]).filter(x=>!x.c).map(x=>[x.t.toLowerCase(),x]))},()=>{});
   db.doc('config/glosEtq').onSnapshot(s=>{const d=s.exists?s.data():{};S.glosEtq=d.e&&typeof d.e==='object'?d.e:{};S.glosGram=d.g&&typeof d.g==='object'?d.g:{};S.glosOrig=d.o&&typeof d.o==='object'?d.o:{};render()},()=>{});
   db.doc('config/manual').onSnapshot(s=>{const d=s.exists?s.data():null;S.manualBase=d?String(d.texto||''):null;S.manualMeta=d?{origen:d.origen||'',fechaOrigen:d.fechaOrigen||'',archivo:d.archivo||''}:null;render()},()=>{});
 }
