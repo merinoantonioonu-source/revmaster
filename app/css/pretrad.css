@@ -215,3 +215,11 @@ button.lnk{background:none;border:0;padding:0;min-height:0;font:inherit;color:va
 button.lnk.mdl{color:var(--pri);text-decoration:none;font-weight:700}
 .ddm.r{left:auto;right:0}
 .futmsg{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--surf2);border:1px dashed var(--line);border-radius:10px;padding:12px 14px;font-size:14.5px}
+/* Quotations of the translator's bitexts (DeepL Assistant's Citas): the pink of its frames */
+mark.cita{background:#fbd3e6;color:var(--ink);border-radius:3px;padding:0 1px;box-shadow:inset 0 -2px 0 #e0569b}
+details.cita{margin-top:4px;font-size:12px}
+details.cita>summary{cursor:pointer;color:#b0306e;font-weight:600;list-style:none}
+details.cita>summary::-webkit-details-marker{display:none}
+details.cita>summary::before{content:"\25B8  "}
+details.cita[open]>summary::before{content:"\25BE  "}
+.citaq{border-left:3px solid #e0569b;background:#fdf0f6;padding:4px 8px;margin:4px 0;border-radius:0 4px 4px 0}

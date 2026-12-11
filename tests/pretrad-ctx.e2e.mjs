@@ -4,7 +4,10 @@
  *   - the translator's model translation of the document goes WHOLE (not the last 12 segments of the economic context),
  *     in the start of the prompt marked for the provider's cache for an hour;
  *   - the entries of the DeepL Assistant glossaries found in the batch go as "Terminologia" (masked like the rest);
- *   - each batch says what the AI received ("La IA recibio: ...").
+ *   - each batch says what the AI received ("La IA recibio: ...");
+ *   - DeepL Assistant 7.28.0 (a fake bridge in the page): the terms in lower case come as terminology and are not masked;
+ *     the quotations of the translator's bitexts go with their official translation, pink in the batch, with a warning
+ *     (no AI) when the draft does not reproduce one.
  * All the sentences are invented. Uses the mock provider. Exit code 1 on failure.
  */
 
@@ -39,6 +42,20 @@ async function main() {
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    // A fake DeepL Assistant bridge (pretrad-bridge.js answers the same way): link code, names with all, quotations.
+    await ctx.addInitScript(() => {
+      window.addEventListener('message', (ev) => {
+        const d = ev.data; if (ev.source !== window || !d || d.__pretrad !== 'pt/1') return;
+        const reply = (m) => window.postMessage(Object.assign({ __da: 'da-pretrad/1', id: d.id, ok: true, version: '7.28.0' }, m), '*');
+        (window.__daAsked = window.__daAsked || []).push(d.type + (d.all ? ':all' : ''));
+        if (d.type === 'ping') reply({ type: 'pong', name: 'Memoria', total: 1, features: ['send', 'terms', 'names', 'names_all', 'quotes'] });
+        else if (d.type === 'names') reply({ type: 'names', names: d.all ? [{ term: 'High Council of Testing', es: 'Alto Consejo de Pruebas', where: 'G' }, { term: 'capacity-building', es: 'creaci\u00f3n de capacidad', where: 'G', common: true }, { term: 'peacebuilding', es: 'consolidaci\u00f3n de la paz', where: 'G', common: true }] : [{ term: 'High Council of Testing', es: 'Alto Consejo de Pruebas', where: 'G' }] });
+        else if (d.type === 'quotes') {
+          const src = 'The committee discussed capacity-building in the region.';
+          reply({ type: 'quotes', found: 1, results: (d.originals || []).filter(o => o === src).map(o => ({ source: o, coverage: 70, quotes: [{ name: 'Resoluci\u00f3n inventada', s: 'Calls for capacity-building in the region.', t: 'Pide la creaci\u00f3n de capacidad en la regi\u00f3n.', share: 80, spans: [[24, 55]] }] })) });
+        }
+      });
+    });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push('pageerror: ' + e.message));
@@ -57,6 +74,7 @@ async function main() {
       // Two proposals learnt and not accepted yet.
       await openDB().collection('reglas').add({ tipo: 'norma', titulo: 'Norma inventada de prueba', texto: 'Escribe la palabra temporada en cursiva.', estado: 'propuesta', fecha: Date.now() });
       await openDB().collection('reglas').add({ tipo: 'termino', titulo: 'autumn', en: 'autumn', es: 'oto\u00f1o de prueba', texto: '', estado: 'propuesta', fecha: Date.now() });
+      await openDB().doc('config/ajustes').set({ daToken: 'TEST-TEST-TEST' });
       await openDB().doc('config/nombresDA').set({ L: [{ t: 'capacity-building', e: 'creaci\u00f3n de capacidad', w: 'Glosario' }, { t: 'peacebuilding', e: 'consolidaci\u00f3n de la paz', w: 'Glosario' }], fecha: Date.now() });
     });
     await page.click('.step[data-view="pretrad"]');
@@ -95,10 +113,18 @@ async function main() {
     // 2) The DeepL Assistant glossary entries found in the batch go as terminology; the others do not.
     ok(/Terminolog\u00eda de mis glosarios/.test(call.prompt) && /capacity-building = creaci\u00f3n de capacidad/.test(call.prompt), 'A glossary term found in the batch goes with its Spanish form');
     ok(!/peacebuilding/.test(call.prompt), 'A glossary term not in the batch does not go');
+    ok(await f.evaluate(() => (window.__daAsked || []).includes('names:all')), 'With DeepL Assistant 7.28.0 the app asks for every term (names with all)');
+    ok(/<<<\d+>>> The committee discussed capacity-building in the region\./.test(call.prompt), 'A term in lower case is terminology: it is not masked as a name');
+
+    // 2b) The quotations of the bitexts (DeepL Assistant): in the prompt with their official translation, pink in the batch.
+    ok(/## Citas de mis bitextos/.test(call.prompt) && /ES: Pide la creaci\u00f3n de capacidad en la regi\u00f3n\./.test(call.prompt), 'The quotation goes to the AI with its official translation');
+    ok(await f.evaluate(() => (window.__daAsked || []).includes('quotes')), 'The app asked DeepL Assistant for the quotations of the batch');
+    ok((await f.$eval('mark.cita', n => n.textContent).catch(() => '')) === 'capacity-building in the region', 'The quoted passage is pink in the original');
+    ok(/No reproduce la traducci\u00f3n oficial de la cita/.test(await f.textContent('main')), 'A draft that does not reproduce the official translation gets a warning (no AI)');
 
     // 3) What the AI received, in one line.
     const rx = await f.$eval('.tstat.rx', n => n.textContent).catch(() => '');
-    ok(/tu traducci\u00f3n modelo entera \(60 segmentos\)/.test(rx) && /1 t\u00e9rmino de tus glosarios de DeepL Assistant/.test(rx), 'The batch says what the AI received (' + rx + ')');
+    ok(/tu traducci\u00f3n modelo entera \(60 segmentos\)/.test(rx) && /1 t\u00e9rmino de tus glosarios de DeepL Assistant/.test(rx) && /citas de tus bitextos en 1 segmento/.test(rx), 'The batch says what the AI received (' + rx + ')');
 
     ok(!/temporada en cursiva/.test(call.prompt), 'A proposal not accepted does not go to the AI');
 
@@ -112,7 +138,8 @@ async function main() {
     ok(/2 propuestas aprendidas a\u00fan no cuentan/.test(await f.$eval('.upend', n => n.textContent).catch(() => '')), 'It warns that two learnt proposals do not count yet');
     await f.click('.usa summary');
     await f.waitForSelector('.ufila[data-u="mod"]', { state: 'visible' });
-    ok((await f.$$('.ufila')).length === 7, 'Unfolded: one row per source');
+    ok((await f.$$('.ufila')).length === 8, 'Unfolded: one row per source');
+    ok(/Se buscan en cada tanda/.test(await f.$eval('.ufila[data-u="cit"]', n => n.textContent)) && /3 t\u00e9rminos/.test(await f.$eval('.ufila[data-u="da"]', n => n.textContent)), 'The quotations and the terms have their rows');
     await page.screenshot({ path: path.join(OUT, 'uses.png') });
 
     // 5) Accept them all, each as what it is: the next batch carries them.

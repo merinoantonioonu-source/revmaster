@@ -75,10 +75,11 @@ const T = {
   'pretrad-privacy': { t: 'Qu\u00e9 recibe la IA al pretraducir', b: [
     ['**El documento que traduce y sus revisiones, enmascarados**: los nombres van como etiquetas ({PAIS1}, {PER2}\u2026) y Pretraducir repone las formas espa\u00f1olas al recibir la traducci\u00f3n. Antes de enviar, comprueba que no se escapa ning\u00fan nombre: si se escapa, no env\u00eda nada y le pregunta.',
       '**Su Legacy, sus referencias y sus modelos de estilo, tal cual** (excepci\u00f3n elegida por usted): para que la IA imite c\u00f3mo traduce. Las coincidencias de Legacy se buscan con el texto ya enmascarado, para que no delaten los nombres ocultos.',
+      '**Las citas de sus bitextos, tal cual, como las referencias**: con la casilla \u00abBuscar citas en mis bitextos\u00bb de DeepL Assistant (7.28.0 o posterior), antes de cada tanda DeepL Assistant busca en su ordenador los pasajes de sus bitextos que reutilizan sus segmentos (lo que le ense\u00f1ar\u00eda su secci\u00f3n Citas) y la IA recibe cada pasaje con su traducci\u00f3n oficial. Si una cita repite casi entero un segmento, deja ver sus nombres.',
       '**Su manual y sus normas**: tal cual; lo aprendido de un documento, enmascarado.',
       '**Traducir nombres**: solo la lista de nombres de organismos, \u00f3rganos, cargos, pa\u00edses y lugares, desordenada y con nombres de relleno; nunca personas ni el texto.',
       '**Sin enmascarar**: un documento ya publicado puede ir con su texto real. Cada documento nuevo empieza enmascarado y se pregunta antes de desactivarlo.'],
-    'Con cada tanda va tambi\u00e9n la terminolog\u00eda de sus glosarios de DeepL Assistant que aparece en ella (le\u00edda con \u00abTraer los nombres de mis glosarios\u00bb), enmascarada como el resto. Debajo de la tanda, \u00abLa IA recibi\u00f3\u00bb dice cu\u00e1nto llev\u00f3 de cada cosa.',
+    'Con cada tanda va tambi\u00e9n la terminolog\u00eda de sus glosarios de DeepL Assistant que aparece en ella (le\u00edda con \u00abTraer los t\u00e9rminos de mis glosarios\u00bb; desde DeepL Assistant 7.28.0, tambi\u00e9n los t\u00e9rminos en min\u00fascula, que nunca se enmascaran), enmascarada como el resto. Debajo de la tanda, \u00abLa IA recibi\u00f3\u00bb dice cu\u00e1nto llev\u00f3 de cada cosa.',
     'Cada tanda pretraducida lo dice en una l\u00ednea verde (\u00abEnviado enmascarado: la IA no vio N datos ocultos\u00bb) o roja (sin enmascarar). \u00abVer lo enviado\u00bb muestra el texto exacto; tambi\u00e9n est\u00e1 en Lo enviado a la IA.'] },
   'pretrad-models': { t: 'Modelos de Pretraducir', b: [
     'Se eligen en la l\u00ednea **IA** de la cabecera del documento (\u00abPretraduce\u00bb y \u00abaprende\u00bb, cada uno con su men\u00fa) o en **Ajustes de IA**; el de aprender, tambi\u00e9n junto a cada bot\u00f3n **Aprender**. El esfuerzo, el contexto y el env\u00edo est\u00e1n en **Ajustes de IA**.',
@@ -93,6 +94,7 @@ const T = {
       '**Tus revisiones**: cada tanda revisada y guardada pasa a ser modelo de las siguientes, sin gastar tokens.',
       '**Manual y normas aceptadas**: las propuestas que aprende la app no cuentan hasta que las aceptas; **Aceptar todas** las acepta como lo que son (norma, t\u00e9rmino o preferencia).',
       '**Glosarios de DeepL Assistant**: van los t\u00e9rminos que aparecen en la tanda, enmascarados como el resto.',
+      '**Citas de tus bitextos**: con la casilla \u00abBuscar citas en mis bitextos\u00bb de DeepL Assistant, cada tanda lleva los pasajes de tus bitextos que reutiliza, con su traducci\u00f3n oficial. En la tanda se ven en rosa en el original; si el borrador no reproduce una, sale el aviso \u00abCita oficial\u00bb (sin IA).',
       '**Referencias y Legacy**: van las coincidencias con la tanda.'],
     'Debajo de cada tanda pretraducida, **La IA recibi\u00f3** dice cu\u00e1nto llev\u00f3 de cada cosa.'] },
   'pretrad-adapt': { t: 'Adaptar una traducci\u00f3n existente', b: [
