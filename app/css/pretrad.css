@@ -223,3 +223,4 @@ details.cita>summary::-webkit-details-marker{display:none}
 details.cita>summary::before{content:"\25B8  "}
 details.cita[open]>summary::before{content:"\25BE  "}
 .citaq{border-left:3px solid #e0569b;background:#fdf0f6;padding:4px 8px;margin:4px 0;border-radius:0 4px 4px 0}
+.card.hot{outline:3px solid var(--bad);outline-offset:2px}

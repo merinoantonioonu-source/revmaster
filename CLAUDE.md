@@ -129,6 +129,11 @@ See `docs/ARQUITECTURA.md` (contracts between modules) and `docs/PROPUESTA.md` (
   of the rarer ones, searched with the masked text), the lines around it (2 before, 2 after: Legacy keeps document order)
   go as kind `legacy` under "Pasajes de mi Legacy" (centre marked with a chevron), at most 4 (2 in eco) within 15 KB (6 KB);
   their lines are not repeated among the Legacy matches (`op.ya`); counted in `rx.pas`.
+  "Abrir en el manual" (a contradiction found when learning, 2026-12-12): the AI gives `entrada` (a few literal words),
+  `titulo` (the entry's heading or a table row's term) and `id` (a learnt rule); `abrirEntrada` opens a learnt rule in
+  Normas, ready to edit (`S.avisoRegla`, `.card.hot`), else the base manual's editor with the WHOLE entry selected
+  (`lugarEnManual`: literal quote, then heading / row, then most words in common; a section runs to the next heading
+  of its level) and scrolled to it by measuring (`marcarEntrada`), with what the revision did above it.
   `vUsa` ("Lo que usa la IA", in the document's header, folded by default, `S.usaOpen`): one row per source with its figure.
   "Anadir mas" (`addModelo`) inserts new model parts (ids `m...`) after the last one and moves every later batch down
   (`n` and `ini`). Proposals not accepted do not reach the AI: the header says so, "Aceptar todas" = `bulk('tal')`
