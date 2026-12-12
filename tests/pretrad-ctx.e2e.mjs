@@ -31,8 +31,8 @@ const TOPICS = ['budget', 'review', 'office', 'plan', 'report', 'meeting', 'prog
 const MODEL = [];
 for (let i = 0; i < 60; i++) MODEL.push('Model sentence ' + i + ' on the ' + TOPICS[i % 8] + ' of the season.\tFrase modelo ' + i + ' sobre el tema ' + TOPICS[i % 8] + ' de la temporada.');
 const PENDING = [
-  'The committee discussed capacity-building in the region.', 'The members agreed on the timetable.',
-  'They asked for a shorter report.', 'Nothing else was decided.',
+  'The committee discussed capacity-building in the region.', 'The members agreed on \u201ca new way of working together\u201d.',
+  'They asked for \u201ca much shorter annual report\u201d.', 'Nothing else was decided.',
   'The next meeting will be in the autumn.', 'The chair closed the session.'
 ];
 
@@ -48,8 +48,12 @@ async function main() {
         const d = ev.data; if (ev.source !== window || !d || d.__pretrad !== 'pt/1') return;
         const reply = (m) => window.postMessage(Object.assign({ __da: 'da-pretrad/1', id: d.id, ok: true, version: '7.28.0' }, m), '*');
         (window.__daAsked = window.__daAsked || []).push(d.type + (d.all ? ':all' : ''));
-        if (d.type === 'ping') reply({ type: 'pong', name: 'Memoria', total: 1, features: ['send', 'terms', 'names', 'names_all', 'quotes'] });
+        if (d.type === 'ping') reply({ type: 'pong', name: 'Memoria', total: 1, features: ['send', 'terms', 'names', 'names_all', 'quotes', 'lookup'] });
         else if (d.type === 'names') reply({ type: 'names', names: d.all ? [{ term: 'High Council of Testing', es: 'Alto Consejo de Pruebas', where: 'G' }, { term: 'capacity-building', es: 'creaci\u00f3n de capacidad', where: 'G', common: true }, { term: 'peacebuilding', es: 'consolidaci\u00f3n de la paz', where: 'G', common: true }] : [{ term: 'High Council of Testing', es: 'Alto Consejo de Pruebas', where: 'G' }] });
+        else if (d.type === 'lookup') {
+          window.__daQueries = d.queries;
+          reply({ type: 'lookup', pairs: 9, results: (d.queries || []).filter(q => q === 'a new way of working together').map(q => ({ q, n: 4, hits: [{ name: 'Bitexto inventado', s: 'They spoke of a new way of working together.', t: 'Se aprob\u00f3 el Plan de trabajo anual de prueba.' }, { name: 'Resoluci\u00f3n inventada', s: 'Calls for capacity-building in the region.', t: 'Pide la creaci\u00f3n de capacidad en la regi\u00f3n.' }] })) });
+        }
         else if (d.type === 'quotes') {
           const src = 'The committee discussed capacity-building in the region.';
           reply({ type: 'quotes', found: 1, results: (d.originals || []).filter(o => o === src).map(o => ({ source: o, coverage: 70, quotes: [{ name: 'Resoluci\u00f3n inventada', s: 'Calls for capacity-building in the region.', t: 'Pide la creaci\u00f3n de capacidad en la regi\u00f3n.', share: 80, spans: [[24, 55]] }] })) });
@@ -117,14 +121,20 @@ async function main() {
     ok(/<<<\d+>>> The committee discussed capacity-building in the region\./.test(call.prompt), 'A term in lower case is terminology: it is not masked as a name');
 
     // 2b) The quotations of the bitexts (DeepL Assistant): in the prompt with their official translation, pink in the batch.
-    ok(/## Citas de mis bitextos/.test(call.prompt) && /ES: Pide la creaci\u00f3n de capacidad en la regi\u00f3n\./.test(call.prompt), 'The quotation goes to the AI with its official translation');
+    ok(/### Citas que reutilizan estos segmentos/.test(call.prompt) && /ES: Pide la creaci\u00f3n de capacidad en la regi\u00f3n\./.test(call.prompt), 'The quotation goes to the AI with its official translation');
     ok(await f.evaluate(() => (window.__daAsked || []).includes('quotes')), 'The app asked DeepL Assistant for the quotations of the batch');
+    // 2c) The live lookup (DeepL Assistant 7.29.0): one block with the quotations, without repeating them; a quotation with no source.
+    const qs = await f.evaluate(() => window.__daQueries || []);
+    ok(qs.includes('a new way of working together') && qs.includes('a much shorter annual report'), 'The names, terms and short quotations of the batch are looked up (' + qs.join(' | ') + ')');
+    ok(/### Consulta: segmentos de mis bitextos/.test(call.prompt) && /a new way of working together\u00bb \(en 4 segmentos\)/.test(call.prompt) && /ES: Se aprob\u00f3 el Plan de trabajo anual de prueba\./.test(call.prompt), 'What the lookup found goes to the AI');
+    ok((call.prompt.match(/Calls for capacity-building in the region\./g) || []).length === 1, 'A segment already given as a quotation is not repeated');
+    ok(/Frases entre comillas sin fuente/.test(call.prompt) && /- a much shorter annual report/.test(call.prompt), 'A quotation found nowhere is pointed out as unconfirmed');
     ok((await f.$eval('mark.cita', n => n.textContent).catch(() => '')) === 'capacity-building in the region', 'The quoted passage is pink in the original');
     ok(/No reproduce la traducci\u00f3n oficial de la cita/.test(await f.textContent('main')), 'A draft that does not reproduce the official translation gets a warning (no AI)');
 
     // 3) What the AI received, in one line.
     const rx = await f.$eval('.tstat.rx', n => n.textContent).catch(() => '');
-    ok(/tu traducci\u00f3n modelo entera \(60 segmentos\)/.test(rx) && /1 t\u00e9rmino de tus glosarios de DeepL Assistant/.test(rx) && /citas de tus bitextos en 1 segmento/.test(rx), 'The batch says what the AI received (' + rx + ')');
+    ok(/tu traducci\u00f3n modelo entera \(60 segmentos\)/.test(rx) && /1 t\u00e9rmino de tus glosarios de DeepL Assistant/.test(rx) && /citas de tus bitextos en 1 segmento/.test(rx) && /1 consulta en tus bitextos/.test(rx), 'The batch says what the AI received (' + rx + ')');
 
     ok(!/temporada en cursiva/.test(call.prompt), 'A proposal not accepted does not go to the AI');
 
@@ -139,7 +149,7 @@ async function main() {
     await f.click('.usa summary');
     await f.waitForSelector('.ufila[data-u="mod"]', { state: 'visible' });
     ok((await f.$$('.ufila')).length === 8, 'Unfolded: one row per source');
-    ok(/Se buscan en cada tanda/.test(await f.$eval('.ufila[data-u="cit"]', n => n.textContent)) && /3 t\u00e9rminos/.test(await f.$eval('.ufila[data-u="da"]', n => n.textContent)), 'The quotations and the terms have their rows');
+    ok(/los segmentos con sus t\u00e9rminos/.test(await f.$eval('.ufila[data-u="cit"]', n => n.textContent)) && !!(await f.$('.ufila[data-u="cit"] [data-act="daAj"][data-v="ping"]')) && /3 t\u00e9rminos/.test(await f.$eval('.ufila[data-u="da"]', n => n.textContent)), 'The quotations and the terms have their rows');
     await page.screenshot({ path: path.join(OUT, 'uses.png') });
 
     // 5) Accept them all, each as what it is: the next batch carries them.

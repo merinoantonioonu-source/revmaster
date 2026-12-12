@@ -316,12 +316,15 @@ function refsPrompt(srcs){
 }
 const toolRefs=(M=mkIdent)=>({
   name:'buscar_referencias',
-  description:'Busca en las referencias que he adjuntado para este encargo (bitextos y textos oficiales). Cada consulta es una frase exacta, sin distinguir may\u00fasculas ni tildes. Devuelve hasta 6 resultados por consulta: pares {ref, en, es} o l\u00edneas {ref, texto}. \u00dasala para nombres oficiales, t\u00e9rminos y citas literales. Pasa todas las consultas en una sola llamada.',
+  description:'Busca en las referencias que he adjuntado para este encargo (bitextos y textos oficiales) y, si est\u00e1 enlazado, en mis bitextos de DeepL Assistant. Cada consulta es una frase exacta, sin distinguir may\u00fasculas ni tildes. Devuelve hasta 6 resultados por consulta: pares {ref, en, es} o l\u00edneas {ref, texto}. \u00dasala para nombres oficiales, t\u00e9rminos y citas literales. Pasa todas las consultas en una sola llamada.',
   inputSchema:{type:'object',properties:{consultas:{type:'array',items:{type:'string'},description:'T\u00e9rminos, nombres o fragmentos de cita (m\u00e1ximo 10)'},idioma:{type:'string',enum:['en','es'],description:'En los bitextos, lado en el que buscar; por defecto, en. Los textos se buscan siempre.'}},required:['consultas']},
-  execute:inp=>{
+  execute:async inp=>{
     const qs=(Array.isArray(inp.consultas)?inp.consultas:[inp.consultas]).map(String).slice(0,10),lado=inp.idioma==='es'?'es':'en',r={};
     for(const q of qs){const qq=Masker.sinEtiquetas(q).trim();r[q]=qq.length>1?buscarRefs(qq,4,lado).slice(0,6).map(x=>x.texto?{ref:x.ref,texto:cut(x.texto,400)}:{ref:x.ref,en:cut(x.en,220),es:cut(x.es,220)}):[]}
     if(S.run){S.run.msg='Consultando tus referencias: '+qs.slice(0,3).join(', ')+'\u2026';updRun()}
+    // 7.29.0: also DeepL Assistant's bitexts, live (English side only).
+    if(lado==='en'&&daPuede('lookup'))try{const d=await daPedir({type:'lookup',token:S.ajustes.daToken,queries:qs.map(q=>Masker.sinEtiquetas(q).trim())},15000);
+      if(d.ok)for(const x of d.results||[]){const q=qs.find(y=>Masker.sinEtiquetas(y).trim()===x.q);if(q)r[q]=[...r[q],...(x.hits||[]).map(h=>({ref:h.name+' (DeepL Assistant)',en:cut(h.s,220),es:cut(h.t,220)}))].slice(0,8)}}catch{}
     return r;
   }
 });
@@ -1055,7 +1058,7 @@ function vUsa(d){
     fila('man','Manual de estilo',man?esc(manOrigen()):'Falta',B('view','manual',man?'Abrir':'Cargarlo'),!man),
     fila('nor','Normas y t\u00e9rminos aceptados',`${fN(act.length)}`,B('view','normas','Ver')),
     fila('da','Glosarios de DeepL Assistant',nDa?`${fN(nDa)} t\u00e9rminos \u00b7 van los que aparecen en la tanda`:S.ajustes.daToken?'Sin leer todav\u00eda':'Sin conectar',S.ajustes.daToken&&daPuede('names')?B('daAj','nombres',nDa?'Actualizar':'Leerlos'):B('ajPanel',null,'Ajustes de IA'),!nDa),
-    fila('cit','Citas de tus bitextos (DeepL Assistant)',daPuede('quotes')?'Se buscan en cada tanda \u00b7 van con su traducci\u00f3n oficial':S.ajustes.daToken?'Sin permiso en DeepL Assistant':'Sin conectar',daPuede('quotes')?'':`<span class="note" title="${esc(daPorque('quotes'))}">${S.ajustes.daToken?'Casilla \u00abBuscar citas en mis bitextos\u00bb':''}</span>`+B('ajPanel',null,'Ajustes de IA')),
+    fila('cit','Tus bitextos (DeepL Assistant)',daPuede('quotes')?(daPuede('lookup')?'Se buscan en cada tanda: las citas, con su traducci\u00f3n oficial, y los segmentos con sus t\u00e9rminos':'Se buscan las citas en cada tanda, con su traducci\u00f3n oficial (la consulta de t\u00e9rminos pide DeepL Assistant 7.29.0)'):S.ajustes.daToken?esc(daPorque('quotes')):'Sin conectar',(S.ajustes.daToken?B('daAj','ping','Comprobar'):'')+(daPuede('quotes')?'':B('ajPanel',null,'Ajustes de IA')),!daPuede('quotes')),
     fila('ref','Referencias y modelos de estilo',R.length?`${R.length} activa${R.length>1?'s':''}${nEst?` (${nEst} de estilo)`:''}`:'Ninguna',B('view','refs',R.length?'Ver':'A\u00f1adir')),
     fila('leg','Legacy',S.legacy?`${fN(S.legacy.n)} segmentos \u00b7 van las coincidencias`:'Sin cargar',B('view','legacy',S.legacy?'Ver':'Cargarlo'),!S.legacy)
   ].join('');
@@ -1386,7 +1389,7 @@ const CAT_COL={NP:'pri',PER:'s2',NUM:'s1',FECHA:'s1',SIMB:'mute',URL:'mute',PAIS
 /* ---------- Comprobaci\u00f3n final antes de enviar ----------
    Solo en lo que se oculta (los segmentos, el contexto, tu parte revisada, lo aprendido y las listas de normas):
    Legacy, las referencias y los modelos de estilo se env\u00edan siempre tal cual. */
-const PARTE_TXT={segmentos:'los segmentos que se traducen',contexto:'el contexto que sigue',revisada:'tu parte revisada',aprendido:'lo aprendido del manual',listas:'la lista de normas',daTerminos:'los t\u00e9rminos de tus glosarios'};
+const PARTE_TXT={segmentos:'los segmentos que se traducen',contexto:'el contexto que sigue',revisada:'tu parte revisada',aprendido:'lo aprendido del manual',listas:'la lista de normas',daTerminos:'los t\u00e9rminos de tus glosarios',comillas:'las frases entre comillas sin fuente'};
 function fugasEnvio(partes,M){
   const out=[];if(!M||!partes)return out;
   for(const k of Object.keys(PARTE_TXT)){const txt=partes[k];if(!txt)continue;
@@ -1893,7 +1896,7 @@ const coste=u=>{if(typeof u.coste==='number')return u.coste;const mi=null,p=PREC
 /* Tama\u00f1o de cada parte de un env\u00edo, en tokens estimados (un token \u2248 3 caracteres). */
 function desglose(m){if(!m)return'';const E=Object.entries(m).sort((a,b)=>b[1]-a[1]),tot=E.reduce((a,x)=>a+x[1],0);return`<p class="note" style="margin:6px 0">Unos ${fN(tot)} tokens de entrada (estimados): ${E.map(([k,n])=>`${esc(PARTE_NOM[k]||k)} ${fN(n)}`).join(' \u00b7 ')}.</p>`}
 const medirPartes=P=>{const o={};for(const k in P||{}){const n=Math.round(String(P[k]||'').length/3);if(n)o[k]=n}return o};
-const PARTE_NOM={instrucciones:'Instrucciones',formato:'Formato',reglasMascara:'Reglas del enmascaramiento',manual:'Manual (prosa)',entradas:'Entradas del manual',aprendido:'Lo aprendido',leyenda:'Leyenda de etiquetas',revisada:'Tu parte revisada',estilo:'Modelos de estilo',referencias:'Referencias',citas:'Citas de tus bitextos',daTerminos:'T\u00e9rminos de tus glosarios',legacy:'Legacy',segmentos:'Segmentos',contexto:'Contexto',listas:'Normas ya aprendidas',revision:'Tu revisi\u00f3n'};
+const PARTE_NOM={instrucciones:'Instrucciones',formato:'Formato',reglasMascara:'Reglas del enmascaramiento',manual:'Manual (prosa)',entradas:'Entradas del manual',aprendido:'Lo aprendido',leyenda:'Leyenda de etiquetas',revisada:'Tu parte revisada',estilo:'Modelos de estilo',referencias:'Referencias',citas:'Tus bitextos (DeepL Assistant)',comillas:'Comillas sin fuente',daTerminos:'T\u00e9rminos de tus glosarios',legacy:'Legacy',segmentos:'Segmentos',contexto:'Contexto',listas:'Normas ya aprendidas',revision:'Tu revisi\u00f3n'};
 const usd=c=>(c<0.995?c.toFixed(3):c.toFixed(2)).replace('.',',')+' $';
 const NOMBRE_MOD=id=>{for(const k in S.aiInfo){const i=S.aiInfo[k];if(i&&i.modelId===id&&i.label)return i.label}return String(id||'').replace(/^claude-/,'')};
 const ESF_TXT={high:'alto',medium:'medio',low:'bajo'};
@@ -2180,8 +2183,10 @@ function buildPrompt(t,idxs,M0){
   const ctx=sig?`## Contexto que sigue (no lo traduzcas)\n\n${sig.origen.slice(0,3).map(x=>M.mask(x,'en')).join('\n')}`:'';
   // Legacy sin repetir lo que ya va en las entradas del manual o en la parte revisada.
   const leg=refsLegacy(idxs.map(q),{evitar:norm(MP.tablas+'\n'+MP.aprendido+'\n'+PV.map(x=>x.o).join('\n'))});
-  const rf=refsPrompt(idxs.map(q)),est=estiloPrompt(idxs.map(q)),cit=citasPrompt(t,idxs);
+  const rf=refsPrompt(idxs.map(q)),est=estiloPrompt(idxs.map(q)),CB=citasPrompt(t,idxs),cit=CB.txt;
   const leyenda=M0?MK_LEYENDA(M.legend(seg)):'';
+  // Quotations of these segments that neither the quotations nor the lookup of DeepL Assistant found (only when it was asked).
+  const sinFuente=t.consulta?[...new Set(idxs.flatMap(i=>comillasDe(q(i))))].filter(x=>{const n=norm(x);return!(t.consulta||[]).some(c=>norm(c.q)===n)&&!Object.values(t.citas||{}).flat().some(c=>norm(c.s).includes(n))}).map(x=>M.mask(x,'en')).slice(0,10):[];
   const FMT=formato();
   const A=`${INSTR}
 
@@ -2218,9 +2223,13 @@ ${daT.txt}
 
 \u0001E\u0001
 `:''}${cit?`
-## Citas de mis bitextos que reutilizan estos segmentos ([n\u00ba] bitexto, original y traducci\u00f3n oficial): reproduce la traducci\u00f3n oficial del pasaje citado y adapta solo el tiempo, la persona o la concordancia
+## Mis bitextos (DeepL Assistant)
 
 \u0001C\u0001
+`:''}${sinFuente.length?`
+## Frases entre comillas sin fuente en mis bitextos (no las des por citas confirmadas: dilo en las notas)
+
+${sinFuente.map(x=>'- '+x).join('\n')}
 `:''}${rf?`
 ## Mis referencias para este encargo (mandan en terminolog\u00eda, nombres oficiales y citas)
 
@@ -2245,12 +2254,12 @@ Responde con el formato de \u00abFORMATO DE LA RESPUESTA\u00bb, del principio.`;
   const ABIERTAS={'\u0001E\u0001':['style',est],'\u0001R\u0001':['refs',rf],'\u0001C\u0001':['refs',cit],'\u0001L\u0001':['legacy',leg]};
   const parts=[{kind:'fixed',text:A}];if(DM)parts.push({kind:'masked',text:DM});
   for(const x of B.split(/(\u0001[ERCL]\u0001)/)){if(!x)continue;const o=ABIERTAS[x];parts.push(o?{kind:o[0],text:o[1]}:{kind:'masked',text:x})}
-  const partes={instrucciones:INSTR,formato:FMT,reglasMascara:M0?MK_REGLAS:'',manual:MP.prosa,entradas:MP.tablas,aprendido:MP.aprendido,leyenda,revisada:(DM?DM+'\n':'')+modelo,daTerminos:daT.txt,estilo:est,referencias:rf,citas:cit,legacy:leg,segmentos:seg,contexto:ctx};
+  const partes={instrucciones:INSTR,formato:FMT,reglasMascara:M0?MK_REGLAS:'',manual:MP.prosa,entradas:MP.tablas,aprendido:MP.aprendido,leyenda,revisada:(DM?DM+'\n':'')+modelo,daTerminos:daT.txt,estilo:est,referencias:rf,citas:cit,comillas:sinFuente.join('\n'),legacy:leg,segmentos:seg,contexto:ctx};
   const filasTabla=x=>(String(x||'').match(/^\|.*\|\s*$/gm)||[]).length-2*(String(x||'').match(/^\|\s*:?-{3,}/gm)||[]).length;
   const rx={mod:MV.length?[MV.length,S.tandas.filter(x=>x.modelo).reduce((a,x)=>a+x.origen.length,0)]:null,
     rev:[PV.length,S.tandas.filter(x=>!x.modelo&&x.n<t.n&&x.revisada).reduce((a,x)=>a+x.origen.length,0)],
     man:Math.max(0,filasTabla(MP.tablas)),apr:(MP.aprendido.match(/^### /gm)||[]).length+Math.max(0,filasTabla(MP.aprendido)),
-    da:daT.n,leg:(leg.match(/^\[/gm)||[]).length,est:(est.match(/^### /gm)||[]).length,ref:(rf.match(/^### /gm)||[]).length,cit:idxs.filter(i=>(t.citas||{})[i]&&t.citas[i].length).length};
+    da:daT.n,leg:(leg.match(/^\[/gm)||[]).length,est:(est.match(/^### /gm)||[]).length,ref:(rf.match(/^### /gm)||[]).length,cit:CB.cit,con:CB.con};
   return{prompt:parts.map(p=>p.text).join(''),bloqueA:A,src,tools,partes,parts,cacheParts:DM?2:0,rx};
 }
 function parseOut(text){
@@ -2314,7 +2323,7 @@ async function pretraducir0(t,soloFaltan,op={}){
   let aviso='';
   try{
     const M=await getMasker();
-    await daCitas(t).catch(()=>null);
+    await daCitas(t,M).catch(()=>null);
     const diferido=S.ajustes.envio==='diferido'&&aiDefer();
     if(diferido&&S.ajustes.contexto==='full')S.ajustes={...S.ajustes,contexto:'eco'};
     const{prompt,src,partes,parts,cacheParts,rx}=buildPrompt(t,idxs,M);
@@ -2843,7 +2852,7 @@ const DA_ERR={timeout:()=>`No encuentro DeepL Assistant en esta p\u00e1gina. Com
   perm:()=>'En DeepL Assistant no est\u00e1 permitida esa funci\u00f3n: m\u00e1rcala en Ajustes \u203a IA \u203a Pretraducciones de Claude.'};
 /* Qu\u00e9 necesita cada funci\u00f3n y por qu\u00e9 est\u00e1 desactivada, para decirlo junto al bot\u00f3n. */
 const DA_FUNC={pull:'Leer mis revisiones',names:'Leer los t\u00e9rminos de mis glosarios',quotes:'Buscar citas en mis bitextos',manual:'Leer mis reglas y giros',glossary_put:'Un glosario propio de la app',tags:'Un glosario propio de la app'};
-const DA_VER={tags:'7.23.0',quotes:'7.28.0'},verNum=v=>String(v||'').split('.').map(n=>+n||0).reduce((a,n,i)=>a+n*Math.pow(1000,2-i),0);
+const DA_VER={tags:'7.23.0',quotes:'7.28.0',lookup:'7.29.0'},verNum=v=>String(v||'').split('.').map(n=>+n||0).reduce((a,n,i)=>a+n*Math.pow(1000,2-i),0);
 const daPuede=f=>!!(S.da&&S.da.estado==='ok'&&(S.da.features||[]).includes(f));
 function daPorque(f){
   const d=S.da;if(!S.ajustes.daToken)return'Falta el c\u00f3digo de enlace de DeepL Assistant (Ajustes de IA \u203a DeepL Assistant).';
@@ -2887,9 +2896,10 @@ async function daNombres(forzar){
 /* The quotations of a batch (DeepL Assistant 7.28.0, box "Buscar citas en mis bitextos"): what its section Citas would show
    for each original, the passages of the translator's bitexts it reuses with their official translation. Kept in the batch
    (`citas`: {index: [{b: bitext, s, t, sh: share, sp: [[start, end]]}]}); they go to the AI as references. */
-async function daCitas(t){
+async function daCitas(t,M){
   if(!S.ajustes.daToken||!daPuede('quotes'))return null;
   if(S.run&&S.run.tid===t.id){S.run.msg='Buscando citas en tus bitextos (DeepL Assistant)\u2026';updRun()}
+  await daConsulta(t,M).catch(()=>null);
   const r=await daPedir({type:'quotes',token:S.ajustes.daToken,originals:t.origen.slice(0,300)},45000);
   if(!r.ok)return null;
   const k=x=>String(x||'').replace(/[\s\u00a0\u202f]+/g,' ').trim(),by=new Map((r.results||[]).map(x=>[k(x.source),x])),citas={};
@@ -2899,11 +2909,33 @@ async function daCitas(t){
   try{await db.doc(tp(t)).update({citas})}catch{}
   return citas;
 }
-/* The quotations of these segments, for the prompt (open, as the references). */
+/* What a batch asks DeepL Assistant to look up in its bitexts (7.29.0, `lookup`): the names, terms and short quotations
+   of the batch, read from the MASKED text as the references are, so that no hidden name is asked for and none comes back
+   because of it. */
+function consultaQs(t,M){
+  const all=t.origen.map(o=>M?Masker.sinEtiquetas(M.mask(o,'en')):o).join('\n');
+  return[...new Set([...terminos(all).slice(0,30),...comillasDe(all)])].slice(0,40);
+}
+const comillasDe=x=>[...String(x).matchAll(/[\u201c"\u2018]([^\u201d"\u2019]{12,200})[\u201d"\u2019]/g)].map(m=>m[1].trim());
+async function daConsulta(t,M){
+  if(!daPuede('lookup'))return null;
+  const queries=consultaQs(t,M);if(!queries.length){t.consulta=[];return t.consulta}
+  const r=await daPedir({type:'lookup',token:S.ajustes.daToken,queries},20000);
+  if(!r.ok)return null;
+  t.consulta=(r.results||[]).filter(x=>x&&x.q&&Array.isArray(x.hits)&&x.hits.length).map(x=>({q:String(x.q),n:+x.n||x.hits.length,hits:x.hits.slice(0,3).map(h=>({b:String(h.name||''),s:String(h.s||''),t:String(h.t||'')}))}));
+  try{await db.doc(tp(t)).update({consulta:t.consulta})}catch{}
+  return t.consulta;
+}
+/* DeepL Assistant's bitexts for the prompt, in one block (open, as the references): first the quotations of these segments,
+   then the segments found by the live lookup, without those already given as a quotation. -> { txt, cit, con } */
 function citasPrompt(t,idxs){
-  const C=t.citas||{},out=[];let b=0;
-  for(const i of idxs)for(const q of C[i]||[]){const l=`[${t.ini+i}] \u00ab${q.b}\u00bb\nEN: ${q.s}\nES: ${q.t}`;if(b+l.length>15000)break;out.push(l);b+=l.length+2}
-  return out.join('\n\n');
+  const C=t.citas||{},cits=[],cons=[],ya=new Set(),k=x=>String(x||'').replace(/\s+/g,' ').trim().toLowerCase();let b=0,nc=0;
+  for(const i of idxs)for(const q of C[i]||[]){const l=`[${t.ini+i}] \u00ab${q.b}\u00bb\nEN: ${q.s}\nES: ${q.t}`;if(b+l.length>15000)break;cits.push(l);ya.add(k(q.s));b+=l.length+2}
+  for(const x of t.consulta||[]){const H=x.hits.filter(h=>!ya.has(k(h.s)));if(!H.length)continue;
+    const l=`\u00ab${x.q}\u00bb${x.n>1?` (en ${x.n} segmentos)`:''}\n`+H.map(h=>{ya.add(k(h.s));return`  EN (${h.b}): ${h.s}\n  ES: ${h.t}`}).join('\n');if(b+l.length>25000)break;cons.push(l);nc++;b+=l.length+2}
+  const txt=(cits.length?`### Citas que reutilizan estos segmentos ([n\u00ba] bitexto, original y traducci\u00f3n oficial): reproduce la traducci\u00f3n oficial del pasaje citado y adapta solo el tiempo, la persona o la concordancia\n\n${cits.join('\n\n')}`:'')
+    +(cits.length&&cons.length?'\n\n':'')+(cons.length?`### Consulta: segmentos de mis bitextos con los nombres, t\u00e9rminos y citas cortas de esta tanda (mandan en terminolog\u00eda)\n\n${cons.join('\n\n')}`:'');
+  return{txt,cit:idxs.filter(i=>C[i]&&C[i].length).length,con:nc};
 }
 /* Tu revisi\u00f3n, tra\u00edda de DeepL Assistant: la versi\u00f3n final de su registro o la de la memoria (al pulsar \u00abCopiar\u00bb en DeepL). */
 async function daTraer(t){
@@ -3051,6 +3083,7 @@ function rxTxt(r){
   if(r.est)P.push(`${r.est} modelo${r.est>1?'s':''} de estilo`);
   if(r.ref)P.push(`${r.ref} referencia${r.ref>1?'s':''}`);
   if(r.cit)P.push(`citas de tus bitextos en ${r.cit} segmento${r.cit>1?'s':''}`);
+  if(r.con)P.push(`${r.con} consulta${r.con>1?'s':''} en tus bitextos`);
   return P.join(' \u00b7 ');
 }
 /* What went to the AI with this batch, in one line: masked or not, how many names it did not see. */

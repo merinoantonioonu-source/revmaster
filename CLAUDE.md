@@ -119,6 +119,12 @@ See `docs/ARQUITECTURA.md` (contracts between modules) and `docs/PROPUESTA.md` (
   Speech reuse search) with the official translation, kept in the batch (`t.citas`), sent as kind `refs` (open, like the
   references: the owner's third exception), pink in the original (`celdaCita`), counted in `rx.cit`, and the AI-free
   warning `CIT` when the draft shares too little of an official translation (`citaAvisos`). Not in Revisar.
+  `lookup` (DA 7.29.0, same box as quotes, `daConsulta` before the quotes): the capitalised phrases, acronyms and quoted
+  phrases of the batch's MASKED text (`consultaQs`; a name behind a tag is never asked) are looked up in DA's bitexts, kept
+  in `t.consulta` (`{q, n, hits}`), and sent in the same open block as the quotations ("### Consulta", hits already given as
+  a quotation left out, `rx.con`); a quoted phrase found nowhere goes masked under "Frases entre comillas sin fuente"
+  (`sinFuente`). The tool `buscar_referencias` also asks DA (`lado` en). The `cit` row of `vUsa` names why DA refuses
+  (`daPorque`) and has "Comprobar" (`ping`).
   `vUsa` ("Lo que usa la IA", in the document's header, folded by default, `S.usaOpen`): one row per source with its figure.
   "Anadir mas" (`addModelo`) inserts new model parts (ids `m...`) after the last one and moves every later batch down
   (`n` and `ini`). Proposals not accepted do not reach the AI: the header says so, "Aceptar todas" = `bulk('tal')`
