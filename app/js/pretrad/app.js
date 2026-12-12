@@ -192,13 +192,14 @@ function buscarIdx(q,max,lado,L=S.legacy){
   res.sort((a,b)=>L.en[a].length-L.en[b].length);
   return res.slice(0,max);
 }
-function similares(seg,max,L=S.legacy){
+function similares(seg,max,L=S.legacy){return similaresSc(seg,max,L).map(x=>x[0])}
+function similaresSc(seg,max,L=S.legacy){
   if(!L)return[];
   const ws=[...new Set(norm(seg).match(/[a-z0-9]{4,}/g)||[])];if(ws.length<3)return[];
   const lim=Math.max(3,L.n*0.06),sc=new Map();let tot=0;
   for(const w of ws){const p=L.idx.get(w);if(!p||p.length>lim)continue;const idf=Math.log(L.n/p.length);tot+=idf;for(const i of p)sc.set(i,(sc.get(i)||0)+idf)}
   if(!tot)return[];
-  return[...sc].filter(([i,v])=>v/tot>=0.5).sort((a,b)=>b[1]-a[1]).slice(0,max).map(x=>x[0]);
+  return[...sc].filter(([i,v])=>v/tot>=0.5).sort((a,b)=>b[1]-a[1]).slice(0,max).map(([i,v])=>[i,v/tot]);
 }
 function terminos(t){
   const s=new Set();
@@ -217,6 +218,7 @@ function refsLegacy(srcs,op={}){
   const vistos=[],palabras=x=>new Set(norm(x).match(/[a-z0-9]{3,}/g)||[]);
   const repetida=es=>{const w=palabras(es);if(!w.size)return false;for(const v of vistos){let c=0;for(const x of w)if(v.has(x))c++;if(c/Math.max(w.size,v.size)>=0.85)return true}vistos.push(w);return false};
   const k=(m,i)=>m.nom+':'+i,lab=m=>m.nom==='Legacy'?'':' \u00b7 '+m.nom;
+  for(const i of op.ya||[])seen.add('Legacy:'+i);
   let lleno=false;
   for(const term of terminos(srcs.join('\n')).slice(0,30)){
     if(op.evitar&&op.evitar.includes(norm(term)))continue;
@@ -226,6 +228,27 @@ function refsLegacy(srcs,op={}){
   }
   if(!lleno)for(const x of srcs){for(const m of TMs){for(const i of similares(x,2,m.tm)){if(seen.has(k(m,i)))continue;seen.add(k(m,i));if(repetida(m.tm.es[i]))continue;if(!add(`[segmento parecido${lab(m)}]\n  EN: ${cut(m.tm.en[i],600)}\n  ES: ${cut(m.tm.es[i],600)}`)){lleno=true;break}}if(lleno)break}if(lleno)break}
   return out.join('\n')||'(Sin coincidencias.)';
+}
+/* Legacy as a style model (the owner's choice, 2026-12-12): where a Legacy segment is very like one of this batch, the
+   lines around it (Legacy keeps the order of its documents), so that the AI sees how the translator writes a whole
+   passage, not one sentence. The best non-overlapping passages, within a fixed budget. -> { txt, n, ya: Set of indices } */
+function pasajesLegacy(srcs){
+  const L=S.legacy,ya=new Set();if(!L||L.n<5)return{txt:'',n:0,ya};
+  const eco=ECO(),MAX=eco?6000:15000,NP=eco?2:4,V=2,cand=[];
+  // Very like: a sentence of some length (5 words or more) and most of its rarer words in that Legacy segment.
+  for(const x of srcs){if((norm(x).match(/[a-z0-9]{4,}/g)||[]).length<5)continue;for(const[i,r]of similaresSc(x,3,L))if(r>=0.7)cand.push([i,r])}
+  cand.sort((a,b)=>b[1]-a[1]);
+  const out=[];let b=0;
+  for(const[i]of cand){
+    if(out.length>=NP)break;
+    if(ya.has(i))continue;
+    // The lines around it not already in another passage.
+    let a=i,z=i;while(a>0&&i-a<V&&!ya.has(a-1))a--;while(z<L.n-1&&z-i<V&&!ya.has(z+1))z++;
+    const l=`### Pasaje ${out.length+1}\n`+Array.from({length:z-a+1},(_,j)=>a+j).map(k=>`${k===i?'\u00bb ':''}EN: ${cut(L.en[k],500)}\n${k===i?'\u00bb ':''}ES: ${cut(L.es[k],500)}`).join('\n');
+    if(b+l.length>MAX)continue;
+    out.push(l);b+=l.length+2;for(let k=a;k<=z;k++)ya.add(k);
+  }
+  return{txt:out.join('\n\n'),n:out.length,ya};
 }
 const toolLegacy=(M=mkIdent)=>({
   name:'buscar_legacy',
@@ -1060,7 +1083,7 @@ function vUsa(d){
     fila('da','Glosarios de DeepL Assistant',nDa?`${fN(nDa)} t\u00e9rminos \u00b7 van los que aparecen en la tanda`:S.ajustes.daToken?'Sin leer todav\u00eda':'Sin conectar',S.ajustes.daToken&&daPuede('names')?B('daAj','nombres',nDa?'Actualizar':'Leerlos'):B('ajPanel',null,'Ajustes de IA'),!nDa),
     fila('cit','Tus bitextos (DeepL Assistant)',daPuede('quotes')?(daPuede('lookup')?'Se buscan en cada tanda: las citas, con su traducci\u00f3n oficial, y los segmentos con sus t\u00e9rminos':'Se buscan las citas en cada tanda, con su traducci\u00f3n oficial (la consulta de t\u00e9rminos pide DeepL Assistant 7.29.0)'):S.ajustes.daToken?esc(daPorque('quotes')):'Sin conectar',(S.ajustes.daToken?B('daAj','ping','Comprobar'):'')+(daPuede('quotes')?'':B('ajPanel',null,'Ajustes de IA')),!daPuede('quotes')),
     fila('ref','Referencias y modelos de estilo',R.length?`${R.length} activa${R.length>1?'s':''}${nEst?` (${nEst} de estilo)`:''}`:'Ninguna',B('view','refs',R.length?'Ver':'A\u00f1adir')),
-    fila('leg','Legacy',S.legacy?`${fN(S.legacy.n)} segmentos \u00b7 van las coincidencias`:'Sin cargar',B('view','legacy',S.legacy?'Ver':'Cargarlo'),!S.legacy)
+    fila('leg','Legacy',S.legacy?`${fN(S.legacy.n)} segmentos \u00b7 van las coincidencias y, como modelo de estilo, los pasajes alrededor de los segmentos muy parecidos`:'Sin cargar',B('view','legacy',S.legacy?'Ver':'Cargarlo'),!S.legacy)
   ].join('');
   const aviso=pend.length?`<div class="upend">${pend.length===1?'1 propuesta aprendida a\u00fan no cuenta':pend.length+' propuestas aprendidas a\u00fan no cuentan'}: la IA solo usa las que aceptas. <button class="sm pri" data-act="bulk" data-v="tal" data-k="doc" data-ids="${esc(pend.map(r=>r.id).join(','))}">Aceptar todas</button><button class="sm ghost" data-act="view" data-v="normas">Verlas una a una</button></div>`:'';
   const add=S.addMod?`<div class="uadd"><p class="note" style="margin:0 0 6px">Pega m\u00e1s traducci\u00f3n tuya de este documento: el bitexto (original TAB traducci\u00f3n), un segmento por l\u00ednea. Se a\u00f1ade a tu traducci\u00f3n modelo, delante de las tandas por traducir.</p><textarea rows="5" data-draft="add-mod" aria-label="Traducci\u00f3n modelo que a\u00f1adir" placeholder="Original TAB traducci\u00f3n"></textarea><div class="row" style="margin-top:6px">${S.flash.addMod?`<span class="note" style="color:var(--bad)">${esc(S.flash.addMod)}</span>`:''}<span class="sp"></span><button class="sm" data-act="addMod">Cancelar</button><button class="sm pri" data-act="addModOk">A\u00f1adir</button></div></div>`:'';
@@ -1896,7 +1919,7 @@ const coste=u=>{if(typeof u.coste==='number')return u.coste;const mi=null,p=PREC
 /* Tama\u00f1o de cada parte de un env\u00edo, en tokens estimados (un token \u2248 3 caracteres). */
 function desglose(m){if(!m)return'';const E=Object.entries(m).sort((a,b)=>b[1]-a[1]),tot=E.reduce((a,x)=>a+x[1],0);return`<p class="note" style="margin:6px 0">Unos ${fN(tot)} tokens de entrada (estimados): ${E.map(([k,n])=>`${esc(PARTE_NOM[k]||k)} ${fN(n)}`).join(' \u00b7 ')}.</p>`}
 const medirPartes=P=>{const o={};for(const k in P||{}){const n=Math.round(String(P[k]||'').length/3);if(n)o[k]=n}return o};
-const PARTE_NOM={instrucciones:'Instrucciones',formato:'Formato',reglasMascara:'Reglas del enmascaramiento',manual:'Manual (prosa)',entradas:'Entradas del manual',aprendido:'Lo aprendido',leyenda:'Leyenda de etiquetas',revisada:'Tu parte revisada',estilo:'Modelos de estilo',referencias:'Referencias',citas:'Tus bitextos (DeepL Assistant)',comillas:'Comillas sin fuente',daTerminos:'T\u00e9rminos de tus glosarios',legacy:'Legacy',segmentos:'Segmentos',contexto:'Contexto',listas:'Normas ya aprendidas',revision:'Tu revisi\u00f3n'};
+const PARTE_NOM={instrucciones:'Instrucciones',formato:'Formato',reglasMascara:'Reglas del enmascaramiento',manual:'Manual (prosa)',entradas:'Entradas del manual',aprendido:'Lo aprendido',leyenda:'Leyenda de etiquetas',revisada:'Tu parte revisada',estilo:'Modelos de estilo',referencias:'Referencias',citas:'Tus bitextos (DeepL Assistant)',comillas:'Comillas sin fuente',pasajes:'Pasajes de Legacy',daTerminos:'T\u00e9rminos de tus glosarios',legacy:'Legacy',segmentos:'Segmentos',contexto:'Contexto',listas:'Normas ya aprendidas',revision:'Tu revisi\u00f3n'};
 const usd=c=>(c<0.995?c.toFixed(3):c.toFixed(2)).replace('.',',')+' $';
 const NOMBRE_MOD=id=>{for(const k in S.aiInfo){const i=S.aiInfo[k];if(i&&i.modelId===id&&i.label)return i.label}return String(id||'').replace(/^claude-/,'')};
 const ESF_TXT={high:'alto',medium:'medio',low:'bajo'};
@@ -2182,7 +2205,8 @@ function buildPrompt(t,idxs,M0){
   const sig=S.tandas.find(x=>x.n===t.n+1);
   const ctx=sig?`## Contexto que sigue (no lo traduzcas)\n\n${sig.origen.slice(0,3).map(x=>M.mask(x,'en')).join('\n')}`:'';
   // Legacy sin repetir lo que ya va en las entradas del manual o en la parte revisada.
-  const leg=refsLegacy(idxs.map(q),{evitar:norm(MP.tablas+'\n'+MP.aprendido+'\n'+PV.map(x=>x.o).join('\n'))});
+  const PL=pasajesLegacy(idxs.map(q)),pas=PL.txt;
+  const leg=refsLegacy(idxs.map(q),{ya:PL.ya,evitar:norm(MP.tablas+'\n'+MP.aprendido+'\n'+PV.map(x=>x.o).join('\n'))});
   const rf=refsPrompt(idxs.map(q)),est=estiloPrompt(idxs.map(q)),CB=citasPrompt(t,idxs),cit=CB.txt;
   const leyenda=M0?MK_LEYENDA(M.legend(seg)):'';
   // Quotations of these segments that neither the quotations nor the lookup of DeepL Assistant found (only when it was asked).
@@ -2197,7 +2221,7 @@ ${M0?'\n'+MK_REGLAS+'\n':''}
 ${MP.prosa}`;
   const entradas=(MP.tablas?`## Entradas del manual para este env\u00edo\n\n${MP.tablas}\n\n`:'')+(MP.aprendido?MP.aprendido.replace(/^---\s*/,'')+'\n\n':'');
   let modeloM=prevM.join('\n');
-  const fixed=A+modeloM+entradas+leyenda+seg+leg+rf+est+cit+ctx+daT.txt;
+  const fixed=A+modeloM+entradas+leyenda+seg+leg+pas+rf+est+cit+ctx+daT.txt;
   const budget=230000-bytes(fixed);
   let modelo=prev.join('\n');
   if(bytes(modelo)>budget){const acc=[];let b=0;for(let i=prev.length-1;i>=0;i--){const l=bytes(prev[i])+1;if(b+l>budget)break;acc.unshift(prev[i]);b+=l}modelo='(Solo los segmentos revisados m\u00e1s recientes.)\n'+acc.join('\n')}
@@ -2222,6 +2246,10 @@ ${daT.txt}
 ## Otras traducciones m\u00edas que debes imitar (modelo de estilo: copia la manera, no el contenido)
 
 \u0001E\u0001
+`:''}${pas?`
+## Pasajes de mi Legacy alrededor de segmentos muy parecidos a los de esta tanda (\u00bb): imita c\u00f3mo escribo, no el contenido
+
+\u0001P\u0001
 `:''}${cit?`
 ## Mis bitextos (DeepL Assistant)
 
@@ -2251,15 +2279,15 @@ Responde con el formato de \u00abFORMATO DE LA RESPUESTA\u00bb, del principio.`;
   buildPrompt.lastTools=tools;
   /* The parts as the gateway sends them: the translator's Legacy and references (and the style models among them)
      as they are, the owner's exception; everything else is the masked document, watched by the net. */
-  const ABIERTAS={'\u0001E\u0001':['style',est],'\u0001R\u0001':['refs',rf],'\u0001C\u0001':['refs',cit],'\u0001L\u0001':['legacy',leg]};
+  const ABIERTAS={'\u0001E\u0001':['style',est],'\u0001R\u0001':['refs',rf],'\u0001C\u0001':['refs',cit],'\u0001L\u0001':['legacy',leg],'\u0001P\u0001':['legacy',pas]};
   const parts=[{kind:'fixed',text:A}];if(DM)parts.push({kind:'masked',text:DM});
-  for(const x of B.split(/(\u0001[ERCL]\u0001)/)){if(!x)continue;const o=ABIERTAS[x];parts.push(o?{kind:o[0],text:o[1]}:{kind:'masked',text:x})}
-  const partes={instrucciones:INSTR,formato:FMT,reglasMascara:M0?MK_REGLAS:'',manual:MP.prosa,entradas:MP.tablas,aprendido:MP.aprendido,leyenda,revisada:(DM?DM+'\n':'')+modelo,daTerminos:daT.txt,estilo:est,referencias:rf,citas:cit,comillas:sinFuente.join('\n'),legacy:leg,segmentos:seg,contexto:ctx};
+  for(const x of B.split(/(\u0001[ERCLP]\u0001)/)){if(!x)continue;const o=ABIERTAS[x];parts.push(o?{kind:o[0],text:o[1]}:{kind:'masked',text:x})}
+  const partes={instrucciones:INSTR,formato:FMT,reglasMascara:M0?MK_REGLAS:'',manual:MP.prosa,entradas:MP.tablas,aprendido:MP.aprendido,leyenda,revisada:(DM?DM+'\n':'')+modelo,daTerminos:daT.txt,estilo:est,referencias:rf,citas:cit,comillas:sinFuente.join('\n'),pasajes:pas,legacy:leg,segmentos:seg,contexto:ctx};
   const filasTabla=x=>(String(x||'').match(/^\|.*\|\s*$/gm)||[]).length-2*(String(x||'').match(/^\|\s*:?-{3,}/gm)||[]).length;
   const rx={mod:MV.length?[MV.length,S.tandas.filter(x=>x.modelo).reduce((a,x)=>a+x.origen.length,0)]:null,
     rev:[PV.length,S.tandas.filter(x=>!x.modelo&&x.n<t.n&&x.revisada).reduce((a,x)=>a+x.origen.length,0)],
     man:Math.max(0,filasTabla(MP.tablas)),apr:(MP.aprendido.match(/^### /gm)||[]).length+Math.max(0,filasTabla(MP.aprendido)),
-    da:daT.n,leg:(leg.match(/^\[/gm)||[]).length,est:(est.match(/^### /gm)||[]).length,ref:(rf.match(/^### /gm)||[]).length,cit:CB.cit,con:CB.con};
+    da:daT.n,leg:(leg.match(/^\[/gm)||[]).length,est:(est.match(/^### /gm)||[]).length,ref:(rf.match(/^### /gm)||[]).length,cit:CB.cit,con:CB.con,pas:PL.n};
   return{prompt:parts.map(p=>p.text).join(''),bloqueA:A,src,tools,partes,parts,cacheParts:DM?2:0,rx};
 }
 function parseOut(text){
@@ -3080,6 +3108,7 @@ function rxTxt(r){
   if(r.apr)P.push(`${fN(r.apr)} normas y t\u00e9rminos aprendidos`);
   if(r.da)P.push(`${fN(r.da)} t\u00e9rmino${r.da>1?'s':''} de tus glosarios de DeepL Assistant`);
   if(r.leg)P.push(`${fN(r.leg)} coincidencia${r.leg>1?'s':''} de Legacy`);
+  if(r.pas)P.push(`${r.pas} pasaje${r.pas>1?'s':''} de Legacy como modelo de estilo`);
   if(r.est)P.push(`${r.est} modelo${r.est>1?'s':''} de estilo`);
   if(r.ref)P.push(`${r.ref} referencia${r.ref>1?'s':''}`);
   if(r.cit)P.push(`citas de tus bitextos en ${r.cit} segmento${r.cit>1?'s':''}`);

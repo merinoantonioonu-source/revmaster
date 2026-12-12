@@ -125,6 +125,10 @@ See `docs/ARQUITECTURA.md` (contracts between modules) and `docs/PROPUESTA.md` (
   a quotation left out, `rx.con`); a quoted phrase found nowhere goes masked under "Frases entre comillas sin fuente"
   (`sinFuente`). The tool `buscar_referencias` also asks DA (`lado` en). The `cit` row of `vUsa` names why DA refuses
   (`daPorque`) and has "Comprobar" (`ping`).
+  Legacy as a style model (`pasajesLegacy`, 2026-12-12): where a Legacy segment is very like one of the batch (5+ words, 70%
+  of the rarer ones, searched with the masked text), the lines around it (2 before, 2 after: Legacy keeps document order)
+  go as kind `legacy` under "Pasajes de mi Legacy" (centre marked with a chevron), at most 4 (2 in eco) within 15 KB (6 KB);
+  their lines are not repeated among the Legacy matches (`op.ya`); counted in `rx.pas`.
   `vUsa` ("Lo que usa la IA", in the document's header, folded by default, `S.usaOpen`): one row per source with its figure.
   "Anadir mas" (`addModelo`) inserts new model parts (ids `m...`) after the last one and moves every later batch down
   (`n` and `ini`). Proposals not accepted do not reach the AI: the header says so, "Aceptar todas" = `bulk('tal')`

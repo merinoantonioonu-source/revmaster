@@ -36,7 +36,9 @@ const LEGACY = [
   'The humanitarian reset is under way.\tEl reseteo humanitario est\u00e1 en marcha.',
   'We welcome the report of the Secretary-General.\tAcogemos con benepl\u00e1cito el informe del Secretario General.',
   'The meeting took place in Geneva.\tLa reuni\u00f3n se celebr\u00f3 en Ginebra.',
-  'Life-saving assistance must reach every community.\tLa asistencia vital debe llegar a todas las comunidades.'
+  'Life-saving assistance must reach every community.\tLa asistencia vital debe llegar a todas las comunidades.',
+  'Donors are urged to step up their support.\tSe insta a los donantes a intensificar su apoyo.',
+  'Access must remain open at all times.\tEl acceso debe permanecer abierto en todo momento.'
 ].join('\n');
 const MANUAL = '# Manual de estilo y terminolog\u00eda\n\n## 1. Normas\n\n### N1. Prueba\n\nTraducir *welcome* por \u00abacoger con benepl\u00e1cito\u00bb.\n';
 const SEGMENTS = [
@@ -95,8 +97,8 @@ async function main() {
     // 2) Legacy and the manual, loaded once, kept in this browser.
     await frame.click('#tabs .tab[data-tab="refs"]'); await frame.click('.subtab[data-v="legacy"]');
     await frame.setInputFiles('input[data-file="legacy"]', path.join(OUT, 'legacy.txt'));
-    await frame.waitForFunction(() => /Legacy: 4 segmentos/.test(document.querySelector('#lgst').textContent), null, { timeout: 10000 });
-    ok(true, 'Legacy loaded (4 segments)');
+    await frame.waitForFunction(() => /Legacy: 6 segmentos/.test(document.querySelector('#lgst').textContent), null, { timeout: 10000 });
+    ok(true, 'Legacy loaded (6 segments)');
     await frame.click('#tabs .tab[data-tab="normas"]'); await frame.click('.subtab[data-v="manual"]');
     ok(/Todav.a no hay manual/.test(await frame.textContent('main')), 'Without a manual, the Manual tab says so');
     await frame.setInputFiles('input[data-file="dpl"]', path.join(OUT, 'Manual_de_estilo_y_terminologia.md'));
@@ -148,6 +150,7 @@ async function main() {
     ok(Array.isArray(first.body.tools) && first.body.tools.some(t => t.name === 'buscar_legacy'), 'The AI can search Legacy (tools)');
     ok(/\{PER\d+\}/.test(first.prompt) && !/Alvarez|Pedro/.test(first.prompt), 'The document goes masked: tags, no real name of a person');
     ok(/asistencia vital/.test(first.prompt), 'The Legacy match goes as it is (the third exception)');
+    ok(/Pasajes de mi Legacy/.test(first.prompt) && /\u00bb ES: La asistencia vital/.test(first.prompt) && /intensificar su apoyo/.test(first.prompt), 'A Legacy segment very like one of the batch goes with the lines around it, as a style model');
     ok(/\[tool_result\][\s\S]*reseteo humanitario/.test(second.prompt), 'The search of Legacy goes back to the model');
     const draft = await frame.textContent('main');
     const line = (draft.match(/\[ES\][^\n]{0,60}/) || [''])[0];
@@ -203,9 +206,9 @@ async function main() {
     ok(/index\.html/.test(p2.url()), 'pretrad.html on its own opens UMBRA at Pretraducir (' + p2.url() + ')');
     // 9) And what was loaded stays in this browser: the document, Legacy and the manual.
     const f2 = await (await p2.$('#pretrad-frame')).contentFrame();
-    await f2.waitForFunction(() => /Legacy: 4 segmentos/.test(document.querySelector('#lgst').textContent), null, { timeout: 15000 }).catch(() => {});
+    await f2.waitForFunction(() => /Legacy: 6 segmentos/.test(document.querySelector('#lgst').textContent), null, { timeout: 15000 }).catch(() => {});
     const kept = await f2.evaluate(() => ({ lg: document.querySelector('#lgst').textContent, doc: (document.querySelector('#docsel') || {}).textContent || '' }));
-    ok(/Legacy: 4 segmentos/.test(kept.lg) && /Prueba de Pretraducir/.test(kept.doc), 'Another visit finds the document and Legacy (' + JSON.stringify(kept) + ')');
+    ok(/Legacy: 6 segmentos/.test(kept.lg) && /Prueba de Pretraducir/.test(kept.doc), 'Another visit finds the document and Legacy (' + JSON.stringify(kept) + ')');
     await f2.click('#tabs .tab[data-tab="normas"]'); await f2.click('.subtab[data-v="manual"]');
     ok(/acoger con benepl/.test(await f2.textContent('main')), '...and the manual');
     await p2.close();
