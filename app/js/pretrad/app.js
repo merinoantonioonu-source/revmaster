@@ -400,7 +400,7 @@ function unmaskRes(res,M){
   const u=x=>typeof x==='string'?M.unmask(x,'es'):x;
   const out={...res,resumen:u(res.resumen)};
   if(Array.isArray(res.propuestas))out.propuestas=res.propuestas.map(p=>p&&typeof p==='object'?{...p,titulo:u(p.titulo),calco:u(p.calco),correccion:u(p.correccion),ejemplo:u(p.ejemplo),resolucion:u(p.resolucion),excepciones:u(p.excepciones),nota:u(p.nota),es:u(p.es),en:typeof p.en==='string'?M.unmask(p.en,'en'):p.en}:p);
-  if(Array.isArray(res.contradicciones))out.contradicciones=res.contradicciones.map(c=>c&&typeof c==='object'?{entrada:u(c.entrada),motivo:u(c.motivo)}:c);
+  if(Array.isArray(res.contradicciones))out.contradicciones=res.contradicciones.map(c=>c&&typeof c==='object'?{entrada:u(c.entrada),titulo:u(c.titulo),id:c.id,motivo:u(c.motivo)}:c);
   return out;
 }
 const MK_REGLAS=`# ENMASCARAMIENTO
@@ -1254,7 +1254,7 @@ function vNuevo(){
 
 function card(r){
   const tl={norma:'Norma',preferencia:'Preferencia posible',termino:'T\u00e9rmino'}[r.tipo]||r.tipo;
-  if(S.editRule===r.id)return`<div class="card"><div class="t"><span class="tag ${esc(r.tipo)}">${tl}</span></div>
+  if(S.editRule===r.id)return`<div class="card${S.avisoRegla&&S.avisoRegla.id===r.id?' hot':''}"><div class="t"><span class="tag ${esc(r.tipo)}">${tl}</span></div>${S.avisoRegla&&S.avisoRegla.id===r.id?`<div class="msg">${esc(S.avisoRegla.txt)}</div>`:''}
    ${r.tipo==='termino'?`<input type="text" data-draft="er-en" aria-label="Ingl\u00e9s" placeholder="Ingl\u00e9s"><input type="text" data-draft="er-es" aria-label="Espa\u00f1ol" placeholder="Espa\u00f1ol"><textarea rows="2" data-draft="er-nota" aria-label="Nota"></textarea>`:`<input type="text" data-draft="er-tit" aria-label="T\u00edtulo"><textarea rows="8" data-draft="er-txt" aria-label="Texto de la norma"></textarea>`}
    <div class="row"><button class="pri" data-act="guardarRegla" data-id="${esc(r.id)}">Guardar</button><button data-act="cancelRegla">Cancelar</button></div></div>`;
   const veces=(r.apariciones||1)>1?`<span class="tag">vista ${r.apariciones} veces</span>`:'';
@@ -1342,7 +1342,7 @@ function vManual(){
   const nb=S.reglas.filter(r=>r.estado==='activa');
   const c=k=>nb.filter(r=>r.tipo===k).length;
   if(S.editMan)return`<h2>Editar el manual base</h2><p class="sub">Es tu manual: el que cargaste o importaste de DeepL Assistant. Lo que aceptas en Pretraducir se a\u00f1ade aparte, al final.</p>
-   <textarea rows="28" data-draft="man" aria-label="Manual base"></textarea>
+   ${S.flash.man?`<div class="msg">${esc(S.flash.man)}</div>`:''}<textarea rows="28" data-draft="man" aria-label="Manual base"></textarea>
    <div class="row" style="margin-top:8px"><button class="pri" data-act="guardarMan">Guardar</button><button data-act="cancelMan">Cancelar</button></div>`;
   return`<h2>El manual que usa la IA</h2>
   <p class="sub">${manOrigen()} + ${c('norma')} normas, ${c('termino')} t\u00e9rminos y ${c('preferencia')} preferencias aprendidas en tus revisiones.</p>
@@ -2609,7 +2609,7 @@ function buildDistill(t,ch,M0){
   buildDistill.partes={segmentos:segs,listas:vis+'\n'+rej,aprendido:manualEfectivo.aprendido||'',manual:man};
   return`Eres traductor de las Naciones Unidas (ingl\u00e9s\u2192espa\u00f1ol) y mantienes el manual de estilo de un compa\u00f1ero. Te doy los segmentos de una tanda que \u00e9l ha revisado: el original, el borrador de la IA y su versi\u00f3n revisada. Analiza sus cambios y devuelve SOLO un objeto JSON con esta forma:
 
-{"resumen":"...","propuestas":[{"tipo":"norma","titulo":"...","calco":"...","correccion":"...","resolucion":"...","excepciones":"...","segmentos":[12],"refuerza":null}],"contradicciones":[{"entrada":"...","motivo":"..."}]}
+{"resumen":"...","propuestas":[{"tipo":"norma","titulo":"...","calco":"...","correccion":"...","resolucion":"...","excepciones":"...","segmentos":[12],"refuerza":null}],"contradicciones":[{"entrada":"...","titulo":"...","id":null,"motivo":"..."}]}
 
 - resumen: qu\u00e9 cambi\u00f3 y por qu\u00e9 crees que lo cambi\u00f3, agrupado por patrones (no segmento a segmento si se repite). Vi\u00f1etas que empiecen por \u00ab- \u00bb, con n\u00fameros de segmento.
 - propuestas (m\u00e1ximo 12, por orden de importancia):
@@ -2618,7 +2618,7 @@ function buildDistill(t,ch,M0){
   \u00b7 "termino": una equivalencia fija de un t\u00e9rmino, nombre propio, organismo o t\u00edtulo. Usa los campos "en", "es" y "nota" en lugar de calco/correccion/resolucion; "titulo" puede ser el t\u00e9rmino ingl\u00e9s.
   \u00b7 Si un cambio confirma una norma, t\u00e9rmino o preferencia de la lista de abajo, no crees otra: devuelve {"refuerza":"<id>","segmentos":[...]} y nada m\u00e1s en esa propuesta.
   \u00b7 No propongas lo que el manual ya recoge ni lo que \u00e9l ya descart\u00f3. No conviertas en norma la correcci\u00f3n de un error puntual (una cifra, una omisi\u00f3n, una mala interpretaci\u00f3n) salvo que revele un patr\u00f3n.
-- contradicciones: entradas del manual que su revisi\u00f3n contradiga: {"entrada":"cita breve de la entrada","motivo":"qu\u00e9 hizo en la revisi\u00f3n, seg. N"}. Lista vac\u00eda si no hay.
+- contradicciones: entradas del manual que su revisi\u00f3n contradiga: {"entrada":"unas palabras copiadas tal cual de la entrada","titulo":"su encabezado, o el t\u00e9rmino de su fila","id":"su id si es una de las ya aprendidas, si no null","motivo":"qu\u00e9 hizo en la revisi\u00f3n, seg. N"}. Lista vac\u00eda si no hay.
 Escribe en espa\u00f1ol.
 
 ## Normas, t\u00e9rminos y preferencias ya aprendidos (id \u00b7 tipo \u00b7 t\u00edtulo \u00b7 apariciones)
@@ -2635,7 +2635,7 @@ ${M0?'(Algunos datos se han sustituido por etiquetas entre llaves, como {PAIS1}:
 
 (Los otros ${t.origen.length-ch.length} segmentos de la tanda los dej\u00f3 como estaban.)`;
 }
-const contras=res=>(Array.isArray(res&&res.contradicciones)?res.contradicciones:[]).slice(0,10).map(c=>({entrada:String(c.entrada||''),motivo:String(c.motivo||'')}));
+const contras=res=>(Array.isArray(res&&res.contradicciones)?res.contradicciones:[]).slice(0,10).map(c=>({entrada:String(c.entrada||''),titulo:String(c.titulo||''),id:String(c.id||''),motivo:String(c.motivo||'')}));
 async function guardarPropuestas(res,origen){
   const props=Array.isArray(res&&res.propuestas)?res.propuestas.slice(0,12):[],now=Date.now();let n=0;
   // No vuelve a guardar lo que ya est\u00e1 propuesto, aceptado, descartado o borrado definitivamente, aunque la IA lo repita.
@@ -2670,7 +2670,7 @@ function buildAprender(pares,nombre,M0){
   const man=manualAprender(pares.slice(0,n).map(x=>x[1]).join('\n'),pares.slice(0,n).map(x=>x[2]).join('\n'),M0);
   return{n,partes:{segmentos:txt,listas:vis+'\n'+rej,aprendido:manualEfectivo.aprendido||'',manual:man},prompt:`Eres traductor de las Naciones Unidas (ingl\u00e9s\u2192espa\u00f1ol) y mantienes el manual de estilo de un compa\u00f1ero. Te doy una traducci\u00f3n hecha por \u00e9l (${nombre}): el original y su traducci\u00f3n, segmento a segmento. No hay borrador con el que comparar: se trata de aprender su estilo para que las pr\u00f3ximas pretraducciones lo imiten. Anal\u00edzala y devuelve SOLO un objeto JSON con esta forma:
 
-{"resumen":"...","propuestas":[{"tipo":"norma","titulo":"...","calco":"...","ejemplo":"...","resolucion":"...","excepciones":"...","segmentos":[12],"refuerza":null}],"contradicciones":[{"entrada":"...","motivo":"..."}]}
+{"resumen":"...","propuestas":[{"tipo":"norma","titulo":"...","calco":"...","ejemplo":"...","resolucion":"...","excepciones":"...","segmentos":[12],"refuerza":null}],"contradicciones":[{"entrada":"...","titulo":"...","id":null,"motivo":"..."}]}
 
 - resumen: los rasgos de su estilo agrupados por patrones (construcci\u00f3n de la frase, orden, l\u00e9xico, conectores, puntuaci\u00f3n, tratamiento de nombres, cifras y f\u00f3rmulas). Vi\u00f1etas que empiecen por \u00ab- \u00bb, con n\u00fameros de segmento.
 - propuestas (m\u00e1ximo 12, por orden de importancia):
@@ -2679,7 +2679,7 @@ function buildAprender(pares,nombre,M0){
   \u00b7 "termino": una equivalencia fija de un t\u00e9rmino, nombre propio, organismo, t\u00edtulo o f\u00f3rmula. Usa los campos "en", "es" y "nota".
   \u00b7 Si algo confirma una norma, t\u00e9rmino o preferencia de la lista de abajo, no crees otra: devuelve {"refuerza":"<id>","segmentos":[...]} y nada m\u00e1s en esa propuesta.
   \u00b7 No propongas lo que el manual ya recoge ni lo que \u00e9l ya descart\u00f3. No propongas lo que es simplemente correcto en cualquier traducci\u00f3n de las Naciones Unidas: busca lo que distingue su estilo.
-- contradicciones: entradas del manual que su traducci\u00f3n contradiga de forma sistem\u00e1tica: {"entrada":"cita breve de la entrada","motivo":"qu\u00e9 hace \u00e9l, seg. N"}. Lista vac\u00eda si no hay.
+- contradicciones: entradas del manual que su traducci\u00f3n contradiga de forma sistem\u00e1tica: {"entrada":"unas palabras copiadas tal cual de la entrada","titulo":"su encabezado, o el t\u00e9rmino de su fila","id":"su id si es una de las ya aprendidas, si no null","motivo":"qu\u00e9 hace \u00e9l, seg. N"}. Lista vac\u00eda si no hay.
 Escribe en espa\u00f1ol.
 
 ## Normas, t\u00e9rminos y preferencias ya aprendidos (id \u00b7 tipo \u00b7 t\u00edtulo \u00b7 apariciones)
@@ -2761,13 +2761,64 @@ async function destilarVarias(T,op={}){
 }
 
 /* Busca en el manual base la entrada que tu revisi\u00f3n contradice y la deja seleccionada en el editor. */
+/* Where a contradicted entry is (the owner's request, 2026-12-12: "Abrir en el manual" must land ON the entry, to edit it).
+   The AI gives a short literal quote, the entry's heading (or a table row's term) and, for a learnt rule, its id. A learnt
+   rule opens in Normas; anything else in the base manual's editor, the whole entry selected. -> {regla} | {a, z} | null */
+const plegar=s=>String(s).split('').map(ch=>ch.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()[0]||' ').join('');
+const palabrasEnt=x=>[...new Set(plegar(String(x||'').replace(/[\u00ab\u00bb\u201c\u201d"*|]/g,' ')).match(/[a-z0-9]{4,}/g)||[])];
+function reglaDeEntrada(c,minimo){
+  const R=S.reglas.filter(r=>r.estado==='activa'||r.estado==='propuesta');
+  if(c.id){const r=R.find(x=>x.id===c.id);if(r)return{r,sc:1}}
+  const ws=palabrasEnt(c.entrada+' '+(c.titulo||''));if(ws.length<2)return null;
+  let best=null;
+  for(const r of R){const t=new Set(palabrasEnt([r.codigo,r.titulo,r.texto,r.en,r.es,r.nota].join(' ')));const sc=ws.filter(w=>t.has(w)).length/ws.length;if(!best||sc>best.sc)best={r,sc}}
+  return best&&best.sc>=minimo?best:null;
+}
+function lugarEnManual(txt,c){
+  const low=plegar(txt),lineas=[];let p=0;for(const l of txt.split('\n')){lineas.push({a:p,z:p+l.length,t:low.slice(p,p+l.length)});p+=l.length+1}
+  const esc2=w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const lineaDe=i=>lineas.findIndex(l=>i>=l.a&&i<=l.z);
+  let k=-1,sc=0;
+  // 1) The literal quote (all of it, its first words, up to its first stop).
+  const q=String(c.entrada||'').replace(/[\u00ab\u00bb\u201c\u201d"]/g,'').trim();
+  for(const x of[q,q.slice(0,40),q.split(/[:;,.(]/)[0]]){const ws=plegar(x).match(/[a-z0-9\u00f1]+/g)||[];if(ws.join('').length<6)continue;
+    const m=new RegExp(ws.map(esc2).join('[^a-z0-9]+')).exec(low);if(m){k=lineaDe(m.index);sc=1;break}}
+  // 2) Its heading, or the row of a table whose first cell is that term.
+  const ti=plegar(String(c.titulo||'').replace(/[\u00ab\u00bb\u201c\u201d"*]/g,'')).replace(/\s+/g,' ').trim();
+  if(k<0&&ti.length>=3){k=lineas.findIndex(l=>/^\s*#/.test(l.t)&&l.t.replace(/\s+/g,' ').includes(ti));
+    if(k<0)k=lineas.findIndex(l=>/^\s*\|/.test(l.t)&&plegar(l.t.split('|')[1]||'').replace(/[*\s]+/g,' ').trim()===ti);
+    if(k>=0)sc=1}
+  // 3) The line with most words in common.
+  if(k<0){const ws=palabrasEnt(c.entrada+' '+(c.titulo||''));if(ws.length>=2)lineas.forEach((l,i)=>{const t=new Set(l.t.match(/[a-z0-9]{4,}/g)||[]);const s=ws.filter(w=>t.has(w)).length/ws.length;if(s>sc){sc=s;k=i}});if(sc<0.5)k=-1}
+  if(k<0)return null;
+  // The whole entry: a table row; else from its heading to the next heading of the same level or higher; else the paragraph.
+  const L=lineas,h=l=>{const m=/^\s*(#+)\s/.exec(l.t);return m?m[1].length:0};
+  if(/^\s*\|/.test(L[k].t))return{a:L[k].a,z:L[k].z,sc};
+  let i=k;while(i>0&&!h(L[i])&&k-i<40)i--;
+  if(h(L[i])>=3||(h(L[i])&&i===k)){const n=h(L[i]);let j=i+1;while(j<L.length&&!(h(L[j])&&h(L[j])<=n))j++;while(j-1>i&&!L[j-1].t.trim())j--;return{a:L[i].a,z:L[j-1].z,sc}}
+  let a=k,z=k;while(a>0&&L[a-1].t.trim()&&!h(L[a-1]))a--;while(z<L.length-1&&L[z+1].t.trim()&&!h(L[z+1]))z++;
+  return{a:L[a].a,z:L[z].z,sc};
+}
+function abrirEntrada(c){
+  const aviso=`Tu revisi\u00f3n contradice esta entrada${c.motivo?': '+c.motivo:''}. Ed\u00edtala si procede.`;
+  const base=S.manualBase??S.manualFile??'',lug=base?lugarEnManual(base,c):null;
+  const reg=reglaDeEntrada(c,c.id?0:0.6);
+  if(reg&&(c.id&&reg.sc===1||!lug||reg.sc>lug.sc)){
+    const R=reg.r;S.view='normas';S.filtro=R.estado==='propuesta'?'propuesta':'aceptadas';S.editRule=R.id;S.avisoRegla={id:R.id,txt:aviso};
+    Object.assign(S.drafts,{'er-tit':R.titulo||'','er-txt':R.texto||'','er-en':R.en||'','er-es':R.es||'','er-nota':R.nota||''});render();
+    setTimeout(()=>{const b=document.querySelector(`[data-act="guardarRegla"][data-id="${CSS.escape(R.id)}"]`);const cd=b&&b.closest('.card');if(cd){cd.scrollIntoView({block:'center'});const f=cd.querySelector('textarea,input');if(f)f.focus({preventScroll:true})}},60);
+    return;
+  }
+  S.view='manual';S.editMan=true;S.drafts.man=base;S.manLugar=lug;
+  S.flash.man=lug?aviso:`No encuentro \u00ab${cut(c.entrada||c.titulo||'',60)}\u00bb en el manual base: b\u00fascala a mano (puede estar en lo aprendido, en la pesta\u00f1a Normas).`;
+  render();setTimeout(()=>marcarEntrada(),60);
+}
+/* Selects the place found in the manual's editor and scrolls it to the top third (lines wrap: measured, not counted). */
 function marcarEntrada(){
-  const ta=document.querySelector('textarea[data-draft=man]'),q=String(S.manBuscar||'').replace(/[\u00ab\u00bb\u201c\u201d"]/g,'').trim();if(!ta||!q)return;
-  const txt=ta.value,low=sinTildes(txt);
-  for(const k of[q,q.slice(0,40),q.split(/[:;,.]/)[0]]){const ws=sinTildes(k).trim().split(/\s+/).filter(Boolean);if(ws.join('').length<4)continue;
-    const m=new RegExp(ws.map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s+')).exec(low);
-    if(m){ta.focus();ta.setSelectionRange(m.index,m.index+m[0].length);const ln=txt.slice(0,m.index).split('\n').length;ta.scrollTop=Math.max(0,(ln-3)*20);S.flash.man='';return}}
-  S.flash.man=`No encuentro \u00ab${cut(q,60)}\u00bb en el manual base: b\u00fascala a mano (puede estar en lo aprendido, en la pesta\u00f1a Normas).`;render();
+  const ta=document.querySelector('textarea[data-draft=man]'),L=S.manLugar;if(!ta||!L)return;
+  const v=ta.value;ta.value=v.slice(0,L.a);ta.scrollTop=0;const h=ta.scrollHeight;ta.value=v;
+  ta.focus({preventScroll:true});ta.setSelectionRange(L.a,L.z);ta.scrollTop=Math.max(0,h-ta.clientHeight/3);
+  ta.scrollIntoView({block:'nearest'});
 }
 /* Opcional, con coste: la IA corrige solo los segmentos con avisos, con los avisos como gu\u00eda. */
 async function corregirAvisos(t,op={}){
@@ -3323,7 +3374,7 @@ document.addEventListener('click',async e=>{
     case'destilarVarias':destilarVarias(sinAprender());break;
     case'silenciar':{const v=b.dataset.v,L=S.ajustes.silencio||[];S.ajustes={...S.ajustes,silencio:v?[...new Set([...L,v])]:[]};try{await db.doc('config/ajustes').set(S.ajustes)}catch{}render();break}
     case'corregirAv':corregirAvisos(T);break;
-    case'abrirEntrada':{const c=(T.contradicciones||[])[+b.dataset.v];if(!c)break;S.view='manual';S.editMan=true;S.drafts.man=S.manualBase??S.manualFile;S.manBuscar=c.entrada;render();setTimeout(()=>marcarEntrada(),60);break}
+    case'abrirEntrada':{const c=(T.contradicciones||[])[+b.dataset.v];if(c)abrirEntrada(c);break}
     case'consolidar':consolidar();break;
     case'consol':await consolAplicar(b.dataset.v,+b.dataset.k);break;
     case'experimento':{const v=b.dataset.v;S.ajustes={...S.ajustes,experimento:v==='probar'?{revMax:15000,desde:Date.now()}:null,...(v==='quedar'?{revMax:15000}:v==='volver'?{revMax:24000}:{})};try{await db.doc('config/ajustes').set(S.ajustes)}catch{}render();break}
@@ -3337,8 +3388,8 @@ document.addEventListener('click',async e=>{
     case'vetarTodas':S.confirm='vetarTodas';render();break;
     case'borrarRegla':try{await db.doc('reglas/'+R.id).delete()}catch(err){alertaRegla(err)}break;
     case'editRegla':S.editRule=R.id;Object.assign(S.drafts,{'er-tit':R.titulo||'','er-txt':R.texto||'','er-en':R.en||'','er-es':R.es||'','er-nota':R.nota||''});render();break;
-    case'cancelRegla':S.editRule=null;render();break;
-    case'guardarRegla':{const dd=S.drafts;const data=R.tipo==='termino'?{en:clean(dd['er-en']),es:clean(dd['er-es']),nota:String(dd['er-nota']||'').trim(),titulo:clean(dd['er-en'])}:{titulo:clean(dd['er-tit']),texto:String(dd['er-txt']||'').trim()};S.editRule=null;await up(data);render();break}
+    case'cancelRegla':S.editRule=null;S.avisoRegla=null;render();break;
+    case'guardarRegla':{const dd=S.drafts;const data=R.tipo==='termino'?{en:clean(dd['er-en']),es:clean(dd['er-es']),nota:String(dd['er-nota']||'').trim(),titulo:clean(dd['er-en'])}:{titulo:clean(dd['er-tit']),texto:String(dd['er-txt']||'').trim()};S.editRule=null;S.avisoRegla=null;await up(data);render();break}
     case'addRef':b.disabled=true;await agregarRef();break;
     case'aprModelo':aprenderModelo(T);break;
     case'aprRef':aprenderRef(F);break;
@@ -3405,8 +3456,8 @@ document.addEventListener('click',async e=>{
     case'bulk':b.disabled=true;await bulk(b.dataset.v,b.dataset.ids.split(',').filter(Boolean),b.dataset.k);break;
     case'bajarMan':bajar('Manual_de_estilo_y_terminologia.md',manualEfectivo(),'man');break;
     case'copiarMan':copiar(manualEfectivo(),b);break;
-    case'editMan':S.editMan=true;S.drafts.man=S.manualBase??S.manualFile;render();break;
-    case'cancelMan':S.editMan=false;render();break;
+    case'editMan':S.editMan=true;S.flash.man='';S.manLugar=null;S.drafts.man=S.manualBase??S.manualFile;render();break;
+    case'cancelMan':S.editMan=false;S.flash.man='';S.manLugar=null;render();break;
     case'guardarMan':{const txt=String(S.drafts.man||'');if(bytes(txt)>250000){flash('man','El manual es demasiado largo para guardarlo aqu\u00ed.');break}S.editMan=false;try{await db.doc('config/manual').set({texto:txt,fecha:Date.now()})}catch(err){flash('man','No se pudo guardar ('+(err&&err.code||'error')+').')}break}
     case'dplNo':S.dpl=null;render();break;
     case'dplSi':b.disabled=true;await dplAplicar();break;

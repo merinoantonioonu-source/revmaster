@@ -204,6 +204,36 @@ async function main() {
     await f.waitForFunction(() => /Revisi\u00f3n guardada/.test(document.querySelector('main').textContent), null, { timeout: 8000 });
     ok(true, 'Pressed again, it is saved (the missing segment keeps the pretranslation)');
 
+    // 10) A revision that contradicts the manual: "Abrir en el manual" lands on the entry (the owner's request, 2026-12-12).
+    const relleno = Array.from({ length: 60 }, (_, i) => 'Linea de relleno numero ' + (i + 1) + ' del manual inventado, sin nada que ver.').join('\n');
+    const manual = '# Manual inventado\n\n## 1. Normas\n\n### N1. Una norma cualquiera\n\nNada.\n\n' + relleno + '\n\n### N7. Las cifras de prueba\n\nLas cifras de prueba se escriben siempre con letra.\n\n**Excepciones.** Ninguna.\n\n### N8. Otra norma\n\nNada.\n';
+    await f.click('#tabs .tab[data-tab="normas"]'); await f.click('.subtab[data-v="manual"]');
+    await f.click('[data-act="editMan"]'); await f.fill('textarea[data-draft="man"]', manual); await f.click('[data-act="guardarMan"]');
+    await f.waitForSelector('[data-act="editMan"]');
+    const resp = { resumen: '- Nada.', propuestas: [], contradicciones: [
+      { entrada: 'escribir siempre las cifras con letra', titulo: 'N7. Las cifras de prueba', id: null, motivo: 'puso cifras, seg. ' + (ini + 2) },
+      { entrada: 'la palabra temporada va en cursiva', titulo: 'Norma inventada de prueba', id: null, motivo: 'la dejo en redonda, seg. ' + ini }] };
+    mock.state.rules = [{ match: 'mantienes el manual de estilo', response: JSON.stringify(resp) }];
+    await f.click('#tabs .tab[data-tab="doc"]');
+    await f.click('[data-act="tabT"][data-id="' + next + '"][data-v="3"]');
+    await f.click('[data-act="destilar"][data-id="' + next + '"]');
+    await f.waitForSelector('[data-act="abrirEntrada"][data-id="' + next + '"]', { timeout: 15000 });
+    await f.click('[data-act="abrirEntrada"][data-id="' + next + '"][data-v="0"]');
+    await f.waitForSelector('textarea[data-draft="man"]');
+    await f.waitForTimeout(200);
+    const lug = await f.$eval('textarea[data-draft="man"]', t => ({ sel: t.value.slice(t.selectionStart, t.selectionEnd), top: t.scrollTop, foco: document.activeElement === t }));
+    const avisoMan = await f.$eval('main .msg', n => n.textContent).catch(() => '');
+    ok(/^### N7\. Las cifras de prueba[\s\S]*con letra[\s\S]*Ninguna\.$/.test(lug.sel) && lug.top > 200 && lug.foco, 'A manual entry the AI paraphrased opens selected whole, scrolled to it (' + JSON.stringify(lug).slice(0, 160) + ')');
+    ok(/contradice esta entrada: puso cifras/.test(avisoMan), 'The editor says what the revision did (' + avisoMan.slice(0, 90) + ')');
+    await f.click('[data-act="cancelMan"]');
+    await f.click('#tabs .tab[data-tab="doc"]');
+    await f.click('[data-act="tabT"][data-id="' + next + '"][data-v="3"]');
+    await f.click('[data-act="abrirEntrada"][data-id="' + next + '"][data-v="1"]');
+    await f.waitForSelector('.card.hot [data-act="guardarRegla"]');
+    const reg = await f.$eval('.card.hot', c => ({ txt: (c.querySelector('textarea[data-draft="er-txt"]') || {}).value || '', msg: (c.querySelector('.msg') || {}).textContent || '' }));
+    ok(/temporada en cursiva/.test(reg.txt) && /contradice esta entrada: la dejo en redonda/.test(reg.msg), 'A learnt rule opens in Normas, ready to edit (' + JSON.stringify(reg).slice(0, 140) + ')');
+    await f.click('[data-act="cancelRegla"]');
+
     await page.screenshot({ path: path.join(OUT, 'batch.png') });
     const real = errors.filter(e => !/favicon|ERR_|Failed to load resource/.test(e));
     ok(!real.length, 'No page errors (' + real.slice(0, 3).join(' | ') + ')');
