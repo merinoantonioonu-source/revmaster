@@ -171,9 +171,21 @@ async function main() {
 
     // 4b) Cards learned from a tanda belong to that tanda of that document: a deleted tanda does not leave its cards
     // in a new tanda that reuses the same id (t001), and deleting can also remove the undecided ones.
-    const learn = async (title, lines) => {
+    const pretranslate = async () => {
+      mock.state.rules = [{ match: 'Segmentos que debes traducir ahora', echoSegments: true }];
+      await frame.click('[data-act="pretrad"]');
+      const g = await frame.waitForSelector('[data-act="mkRev"][data-v="ok"]', { timeout: 8000 }).catch(() => null);
+      if (g) await g.click();
+      await frame.waitForSelector('.ttab[data-v="1"].done', { timeout: 20000 });   // step 1 done: the draft is there
+    };
+    const saveRev = async (lines) => {
+      await frame.click('[data-act="tabT"][data-v="2"]');
       await frame.fill('[data-draft="rev-t001"]', lines.join('\n'));
       await frame.click('[data-act="guardarRev"]');
+      await frame.waitForFunction(() => document.querySelector('.ttab.done'), null, { timeout: 10000 });
+      await frame.click('[data-act="tabT"][data-v="3"]');
+    };
+    const learn = async (title) => {
       await frame.waitForSelector('[data-act="destilar"]', { timeout: 10000 });
       mock.state.rules = [];
       mock.state.def = JSON.stringify({ resumen: 'Resumen inventado.', contradicciones: [],
@@ -187,41 +199,42 @@ async function main() {
       await frame.click('[data-act="addSegOk"]');
       await frame.waitForFunction(() => document.querySelector('[data-act="pretrad"]'), null, { timeout: 10000 });
     };
-    const pretranslate = async () => {
-      mock.state.rules = [{ match: 'Segmentos que debes traducir ahora', echoSegments: true }];
-      await frame.click('[data-act="pretrad"]');
-      const g = await frame.waitForSelector('[data-act="mkRev"][data-v="ok"]', { timeout: 8000 }).catch(() => null);
-      if (g) await g.click();
-      await frame.waitForFunction(() => /\[ES\]/.test(document.querySelector('main').textContent), null, { timeout: 20000 });
+    const delTanda = async (quitar) => {
+      await frame.click('details.dd.mas > summary');   // the "..." menu of the tanda
+      await frame.click('[data-act="borrarTanda"][data-id="t001"]');
+      await frame.waitForSelector('#del-props', { timeout: 5000 });
+      if (quitar) await frame.check('#del-props');
+      await frame.click('[data-act="siBorrarTanda"]');
+      await frame.waitForFunction(() => !document.querySelector('.tanda'), null, { timeout: 10000 });
     };
-    await learn('Preferencia inventada uno', SEGMENTS.map((x, i) => '[ES] ' + (i === 0 ? 'Revisado: ' : '') + x));
+    await saveRev(SEGMENTS.map((x, i) => '[ES] ' + (i === 0 ? 'Revisado: ' : '') + x));
+    await learn('Preferencia inventada uno');
     ok(true, 'A card learned from the tanda shows in its panel');
-    await frame.click('[data-act="borrarTanda"][data-id="t001"]');
-    await frame.waitForSelector('#del-props', { timeout: 5000 });
+    await delTanda(false);
     ok(true, 'Deleting a tanda with undecided cards offers to remove them too');
-    await frame.click('[data-act="siBorrarTanda"]');
-    await frame.waitForFunction(() => !document.querySelector('.tanda'), null, { timeout: 10000 });
+    // A new tanda gets the id t001 again; once revised, its Aprender tab must not show the old card.
     await addTanda(['The Coordinator thanked the delegation of Chile.', 'The meeting took place in Geneva.', 'The text was adopted.']);
+    await pretranslate();
+    await saveRev(['[ES] Revisado: a', '[ES] b', '[ES] c']);
+    await frame.waitForSelector('[data-act="destilar"]', { timeout: 10000 });
     const reuse = await frame.$$eval('.tanda .cards .card', c => c.length);
     ok(reuse === 0, 'A new tanda with the same id does not inherit the cards of the deleted one (' + reuse + ')');
-    await frame.click('#tabs .tab[data-v="normas"]');
+    await frame.click('#tabs .tab[data-tab="normas"]');
+    await frame.click('.subtab[data-v="normas"]');
     await frame.waitForFunction(() => /Preferencia inventada uno/.test(document.querySelector('main').textContent), null, { timeout: 5000 });
     ok(true, 'The card stays in Normas: what was learned is not lost with the tanda');
-    await frame.click('#tabs .tab[data-v="doc"]');
-    // Second round: this time the undecided cards go with the tanda.
-    await pretranslate();
-    await learn('Preferencia inventada dos', ['[ES] Revisado: a', '[ES] b', '[ES] c']);
-    await frame.click('[data-act="borrarTanda"][data-id="t001"]');
-    await frame.waitForSelector('#del-props', { timeout: 5000 });
-    await frame.check('#del-props');
-    await frame.click('[data-act="siBorrarTanda"]');
-    await frame.waitForFunction(() => !document.querySelector('.tanda'), null, { timeout: 10000 });
-    await frame.click('#tabs .tab[data-v="normas"]');
+    await frame.click('#tabs .tab[data-tab="doc"]');
+    // Second round, on that same tanda: this time the undecided cards go with it.
+    await frame.click('[data-act="tabT"][data-v="3"]');
+    await learn('Preferencia inventada dos');
+    await delTanda(true);
+    await frame.click('#tabs .tab[data-tab="normas"]');
+    await frame.click('.subtab[data-v="normas"]');
     await frame.waitForFunction(() => /Preferencia inventada uno/.test(document.querySelector('main').textContent), null, { timeout: 5000 });
     const gone = !/Preferencia inventada dos/.test(await frame.textContent('main'));
     ok(gone, 'With "Quitar tambien sus propuestas", the undecided cards of that tanda are removed (the earlier one stays)');
-    await frame.click('#tabs .tab[data-v="doc"]');
-    // Back to a document with a tanda for the rest of the test.
+    await frame.click('#tabs .tab[data-tab="doc"]');
+    // Back to a document with a pretranslated tanda for the rest of the test.
     await addTanda(SEGMENTS);
     await pretranslate();
     mock.state.def = 'FIN 0';
