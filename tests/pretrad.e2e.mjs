@@ -169,6 +169,64 @@ async function main() {
     ok(umbra.rows >= 1 && umbra.totals >= 1 && !/ 0 tokens/.test(umbra.chip), 'The call counts in UMBRA: meter and record of AI use, module Pretraducir (' + JSON.stringify(umbra) + ')');
     ok(umbra.sent >= 1 && Array.isArray(umbra.open) && umbra.open.includes('legacy'), '"Lo enviado a la IA" has the call, marked with Legacy as it is');
 
+    // 4b) Cards learned from a tanda belong to that tanda of that document: a deleted tanda does not leave its cards
+    // in a new tanda that reuses the same id (t001), and deleting can also remove the undecided ones.
+    const learn = async (title, lines) => {
+      await frame.fill('[data-draft="rev-t001"]', lines.join('\n'));
+      await frame.click('[data-act="guardarRev"]');
+      await frame.waitForSelector('[data-act="destilar"]', { timeout: 10000 });
+      mock.state.rules = [];
+      mock.state.def = JSON.stringify({ resumen: 'Resumen inventado.', contradicciones: [],
+        propuestas: [{ tipo: 'preferencia', titulo: title, calco: 'Una frase de prueba.', correccion: 'Otra frase de prueba.', segmentos: [1] }] });
+      await frame.click('[data-act="destilar"]');
+      await frame.waitForFunction(t => document.querySelector('.tanda .cards') && document.querySelector('.tanda .cards').textContent.includes(t), title, { timeout: 15000 });
+    };
+    const addTanda = async (lines) => {
+      await frame.click('[data-act="addSeg"]');
+      await frame.fill('[data-draft="as-pen"]', lines.join('\n'));
+      await frame.click('[data-act="addSegOk"]');
+      await frame.waitForFunction(() => document.querySelector('[data-act="pretrad"]'), null, { timeout: 10000 });
+    };
+    const pretranslate = async () => {
+      mock.state.rules = [{ match: 'Segmentos que debes traducir ahora', echoSegments: true }];
+      await frame.click('[data-act="pretrad"]');
+      const g = await frame.waitForSelector('[data-act="mkRev"][data-v="ok"]', { timeout: 8000 }).catch(() => null);
+      if (g) await g.click();
+      await frame.waitForFunction(() => /\[ES\]/.test(document.querySelector('main').textContent), null, { timeout: 20000 });
+    };
+    await learn('Preferencia inventada uno', SEGMENTS.map((x, i) => '[ES] ' + (i === 0 ? 'Revisado: ' : '') + x));
+    ok(true, 'A card learned from the tanda shows in its panel');
+    await frame.click('[data-act="borrarTanda"][data-id="t001"]');
+    await frame.waitForSelector('#del-props', { timeout: 5000 });
+    ok(true, 'Deleting a tanda with undecided cards offers to remove them too');
+    await frame.click('[data-act="siBorrarTanda"]');
+    await frame.waitForFunction(() => !document.querySelector('.tanda'), null, { timeout: 10000 });
+    await addTanda(['The Coordinator thanked the delegation of Chile.', 'The meeting took place in Geneva.', 'The text was adopted.']);
+    const reuse = await frame.$$eval('.tanda .cards .card', c => c.length);
+    ok(reuse === 0, 'A new tanda with the same id does not inherit the cards of the deleted one (' + reuse + ')');
+    await frame.click('#tabs .tab[data-v="normas"]');
+    await frame.waitForFunction(() => /Preferencia inventada uno/.test(document.querySelector('main').textContent), null, { timeout: 5000 });
+    ok(true, 'The card stays in Normas: what was learned is not lost with the tanda');
+    await frame.click('#tabs .tab[data-v="doc"]');
+    // Second round: this time the undecided cards go with the tanda.
+    await pretranslate();
+    await learn('Preferencia inventada dos', ['[ES] Revisado: a', '[ES] b', '[ES] c']);
+    await frame.click('[data-act="borrarTanda"][data-id="t001"]');
+    await frame.waitForSelector('#del-props', { timeout: 5000 });
+    await frame.check('#del-props');
+    await frame.click('[data-act="siBorrarTanda"]');
+    await frame.waitForFunction(() => !document.querySelector('.tanda'), null, { timeout: 10000 });
+    await frame.click('#tabs .tab[data-v="normas"]');
+    await frame.waitForFunction(() => /Preferencia inventada uno/.test(document.querySelector('main').textContent), null, { timeout: 5000 });
+    const gone = !/Preferencia inventada dos/.test(await frame.textContent('main'));
+    ok(gone, 'With "Quitar tambien sus propuestas", the undecided cards of that tanda are removed (the earlier one stays)');
+    await frame.click('#tabs .tab[data-v="doc"]');
+    // Back to a document with a tanda for the rest of the test.
+    await addTanda(SEGMENTS);
+    await pretranslate();
+    mock.state.def = 'FIN 0';
+    mock.state.rules = [];
+
     // 5) The names table: institutional names go, a person never.
     const names = await frame.evaluate(async () => {
       const { sample } = await import('/app/js/pretrad/ai.js');

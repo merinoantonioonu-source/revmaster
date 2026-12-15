@@ -1169,13 +1169,13 @@ const runLine=t=>S.run&&S.run.tid===t?`<div class="running"><span><span class="s
 
 function vTanda(t){
   const fin=t.ini+t.origen.length-1,busy=!!S.run,idx=S.tandas.indexOf(t),sig=S.tandas[idx+1];
-  const props0=S.reglas.filter(r=>r.origen&&r.origen.tid===t.id),props=props0.filter(r=>r.estado==='propuesta'||r.estado==='activa'),pend=props.filter(r=>r.estado==='propuesta');
+  const props0=reglasDeTanda(t),props=props0.filter(r=>r.estado==='propuesta'||r.estado==='activa'),pend=props.filter(r=>r.estado==='propuesta');
   const nDesc=props0.filter(r=>r.estado==='rechazada').length;
   const desc=nDesc?`<p class="note">${nDesc} propuesta${nDesc>1?'s':''} de esta tanda descartada${nDesc>1?'s':''}: ya no se muestra${nDesc>1?'n':''} aqu\u00ed. <button class="ghost sm" data-act="verDesc">Ver en Normas \u203a Descartadas</button></p>`:'';
   const vio=x=>x.resumenMk||S.enviado['apr-'+x.id]?`<p class="note" style="margin:4px 0">La IA solo vio las etiquetas ({NP1}, {PAIS2}\u2026); tu navegador las cambia por los nombres al mostrarte el resumen y las propuestas.</p><details class="box"><summary>Ver lo que vio la IA (enmascarado)</summary>${x.resumenMk?`<div class="notas">${esc(x.resumenMk)}</div>`:''}${S.enviado['apr-'+x.id]?`<pre class="man">${esc(S.enviado['apr-'+x.id])}</pre>`:'<p class="note">El texto completo enviado solo se conserva mientras no recargues la p\u00e1gina.</p>'}</details>`:'';
   const desp=S.tandas.slice(idx+1),nDesp=desp.reduce((a,x)=>a+x.origen.length,0),corriendo=S.run&&S.run.tid===t.id;
   const head=`<div class="thead"><h2>${esc(etq(t))}</h2><span class="rng">segmentos ${t.ini} a ${fin} \u00b7 ${t.origen.length} segmentos</span><span class="est e-${t.modelo?'modelo':esc(t.estado)}">${esc(estadoTxt(t))}</span><span class="sp"></span>${t.modelo?`<button class="ghost sm dan" data-act="borrarTanda" data-id="${esc(t.id)}"${corriendo?' disabled title="Espera a que termine o detenla"':''}>Borrar esta parte</button>`:barraTanda(t,busy,corriendo)}</div>
-   ${S.confirm==='tanda:'+t.id?`<div style="padding:0 20px"><div class="confirm"><span>\u00bfBorrar ${t.modelo?'esta parte de tu traducci\u00f3n modelo':'\u00ab'+esc(etq(t))+'\u00bb'} (segmentos ${t.ini}\u2013${fin})?${t.borrador||t.revisada?' Se pierden tambi\u00e9n su pretraducci\u00f3n'+(t.revisada?' y tu revisi\u00f3n':'')+'.':''}${t.lote?' Su env\u00edo diferido se dejar\u00e1 de esperar.':''} Las normas que ya hayas aprendido de ella se conservan. Las tandas siguientes se renumeran.</span><span class="sp"></span><button data-act="noConf">Cancelar</button>${desp.length?`<button class="dan" data-act="siBorrarTanda" data-id="${esc(t.id)}" data-v="todas">Borrar esta y ${desp.length>1?'las '+desp.length+' siguientes':'la siguiente'} (${fN(t.origen.length+nDesp)} segmentos)</button>`:''}<button class="pri" data-act="siBorrarTanda" data-id="${esc(t.id)}">Borrar solo esta</button></div></div>`:''}`;
+   ${S.confirm==='tanda:'+t.id?`<div style="padding:0 20px"><div class="confirm"><span>\u00bfBorrar ${t.modelo?'esta parte de tu traducci\u00f3n modelo':'\u00ab'+esc(etq(t))+'\u00bb'} (segmentos ${t.ini}\u2013${fin})?${t.borrador||t.revisada?' Se pierden tambi\u00e9n su pretraducci\u00f3n'+(t.revisada?' y tu revisi\u00f3n':'')+'.':''}${t.lote?' Su env\u00edo diferido se dejar\u00e1 de esperar.':''} Las normas que ya hayas aprendido de ella se conservan. Las tandas siguientes se renumeran.${reglasDeTanda(t).some(r=>r.estado==='propuesta')?'<label class="row" style="gap:8px;margin:6px 0 0;font-weight:400"><input type="checkbox" id="del-props"> Quitar tambi\u00e9n sus propuestas sin decidir</label>':''}</span><span class="sp"></span><button data-act="noConf">Cancelar</button>${desp.length?`<button class="dan" data-act="siBorrarTanda" data-id="${esc(t.id)}" data-v="todas">Borrar esta y ${desp.length>1?'las '+desp.length+' siguientes':'la siguiente'} (${fN(t.origen.length+nDesp)} segmentos)</button>`:''}<button class="pri" data-act="siBorrarTanda" data-id="${esc(t.id)}">Borrar solo esta</button></div></div>`:''}`;
   const fl=vFugas(t.id)+(S.flash[t.id]?`<div style="padding:0 20px"><div class="msg${/falt|revisa|no se|fall|rechaz|no encuentro|no coincide|desactivado|recarga/i.test(S.flash[t.id])?'':' ok'}">${esc(S.flash[t.id])}</div></div>`:'');
   const foot=sig?`<div class="tfoot"><button class="pri" data-act="sel" data-id="${esc(sig.id)}">Ir a ${esc(etq(sig))} \u2192</button></div>`:'';
   if(t.modelo){
@@ -2106,18 +2106,39 @@ const MOD_MAX=150000;   // bytes of the model translation that go whole (about 3
 const tamNuevo=()=>S.drafts['n-crec']?'crec':S.drafts['n-tam'];
 function chunk(n,tam){if(!n)return[];const k=Math.ceil(n/tam),sz=Math.ceil(n/k),o=[];for(let i=0;i<n;i+=sz)o.push([i,Math.min(sz,n-i)]);return o}
 /* Borra una tanda (o esa y todas las siguientes) y renumera lo que queda detr\u00e1s para que los segmentos sigan seguidos. */
-async function borrarTandas(t,todas){
+/* The cards (rules) learned from one tanda. A tanda id (t003) is reused after deleting and is the same in every document,
+   so the id alone is not enough: the document must match and the card must be newer than the tanda (tanda.creada). */
+function reglasDeTanda(t){
+  return S.reglas.filter(r=>{const o=r.origen;if(!o||o.tid!==t.id||o.borrada)return false;
+    if(o.docId&&S.docId&&o.docId!==S.docId)return false;
+    return !(t.creada&&r.fecha&&r.fecha<t.creada)});
+}
+/* Deleting tandas: their cards stay (the translator's work), but they stop pointing at a tanda that no longer exists;
+   with quitar, the ones still waiting for a decision are deleted too. */
+async function soltarReglas(fuera,quitar){
+  let quitadas=0;
+  for(const x of fuera){
+    for(const r of reglasDeTanda(x)){
+      if(quitar&&r.estado==='propuesta'){await db.doc('reglas/'+r.id).delete();quitadas++}
+      else await db.doc('reglas/'+r.id).update({origen:{...r.origen,tid:'',borrada:true}});
+    }
+  }
+  return quitadas;
+}
+async function borrarTandas(t,todas,quitar){
   const d=curDoc(),T=S.tandas,i=T.indexOf(t);if(!d||i<0)return;
   const fuera=todas?T.slice(i):[t],ids=new Set(fuera.map(x=>x.id));
   if(S.run&&ids.has(S.run.tid))return flash(t.id,'Det\u00e9n primero la operaci\u00f3n en curso.');
   const nSeg=fuera.reduce((a,x)=>a+x.origen.length,0);
+  let quitadas=0;
   try{
+    quitadas=await soltarReglas(fuera,quitar);
     for(const x of fuera)await db.doc(`docs/${d.id}/tandas/${x.id}`).delete();
     let ini=t.ini,et=T.slice(0,i).filter(x=>!x.modelo).reduce((a,x)=>Math.max(a,x.etq||0),0);
     for(const x of T.slice(i+1).filter(x=>!ids.has(x.id))){const data={};if(x.ini!==ini)data.ini=ini;if(!x.modelo&&x.etq!==++et)data.etq=et;if(Object.keys(data).length)await db.doc(`docs/${d.id}/tandas/${x.id}`).update(data);ini+=x.origen.length}
     await db.doc('docs/'+d.id).update({total:Math.max(0,(d.total||0)-nSeg)});
     const resto=T.filter(x=>!ids.has(x.id));S.sel=(T.slice(0,i).reverse().find(x=>!ids.has(x.id))||resto[0]||{}).id||null;S.confirm=null;
-    flash('doc',`Borrad${fuera.length>1?'as '+fuera.length+' tandas':'a la tanda'} (${fN(nSeg)} segmentos).`);
+    flash('doc',`Borrad${fuera.length>1?'as '+fuera.length+' tandas':'a la tanda'} (${fN(nSeg)} segmentos).${quitadas?` Quitadas tambi\u00e9n ${quitadas} propuesta${quitadas>1?'s':''} sin decidir.`:''}`);
   }catch(e){flash(t.id,'No se pudo borrar ('+(e&&e.code||'error')+').')}
 }
 async function anadirSeg(){
@@ -2126,7 +2147,7 @@ async function anadirSeg(){
   const{ch}=plan(pen,S.drafts['as-tam']),d=curDoc(),T=S.tandas,last=T[T.length-1];
   let n=last?last.n:0,ini=last?last.ini+last.origen.length:1,et=T.filter(x=>!x.modelo).reduce((a,x)=>Math.max(a,x.etq||0),0),first=null;
   try{
-    for(const[a,len]of ch){n++;et++;const id='t'+String(n).padStart(3,'0');first=first||id;await db.doc(`docs/${d.id}/tandas/${id}`).set({n,ini,modelo:false,etq:et,origen:pen.slice(a,a+len),borrador:null,revisada:null,estado:'pendiente'});ini+=len}
+    for(const[a,len]of ch){n++;et++;const id='t'+String(n).padStart(3,'0');first=first||id;await db.doc(`docs/${d.id}/tandas/${id}`).set({n,ini,modelo:false,etq:et,origen:pen.slice(a,a+len),borrador:null,revisada:null,estado:'pendiente',creada:Date.now()});ini+=len}
     await db.doc('docs/'+d.id).update({total:(d.total||0)+pen.length});
     delete S.drafts['as-pen'];delete S.drafts['as-tam'];S.flash.addSeg='';S.addSeg=false;S.sel=first;
     S.flash.doc=`A\u00f1adidos ${pen.length} segmentos en ${ch.length} tanda${ch.length>1?'s':''}.`;render();
@@ -2145,7 +2166,7 @@ async function crear(){
     await db.doc('docs/'+id).set({nombre:nom,creado:Date.now(),tam,total:mod.length+pen.length,mask:{...MK_NUEVO(),on:S.drafts['n-mask']!==false}});
     let n=0,ini=1,et=0;
     for(let i=0;i<mod.length;i+=120){const p=mod.slice(i,i+120);n++;await db.doc(`docs/${id}/tandas/t${String(n).padStart(3,'0')}`).set({n,ini,modelo:true,etq:0,origen:p.map(x=>x[0]),revisada:p.map(x=>x[1]),estado:'revisada'});ini+=p.length}
-    for(const[a,len]of ch){n++;et++;await db.doc(`docs/${id}/tandas/t${String(n).padStart(3,'0')}`).set({n,ini,modelo:false,etq:et,origen:pen.slice(a,a+len),borrador:null,revisada:null,estado:'pendiente'});ini+=len}
+    for(const[a,len]of ch){n++;et++;await db.doc(`docs/${id}/tandas/t${String(n).padStart(3,'0')}`).set({n,ini,modelo:false,etq:et,origen:pen.slice(a,a+len),borrador:null,revisada:null,estado:'pendiente',creada:Date.now()});ini+=len}
     for(const k of['n-nom','n-mod','n-pen','n-tam','n-mask','n-crec'])delete S.drafts[k];
     S.creating=false;abrirDoc(id);
   }catch(e){flash('nuevo',e&&e.code==='quota_exceeded'?dbErr(e):'No se pudo crear el documento ('+(e&&e.code||'error')+').')}
@@ -3334,7 +3355,7 @@ document.addEventListener('click',async e=>{
     case'crearSinMascara':S.confirm='nomask-ok';await crear();break;
     case'borrarDoc':S.confirm='doc';render();break;
     case'borrarTanda':S.confirm='tanda:'+id;render();break;
-    case'siBorrarTanda':{const t=S.tandas.find(x=>x.id===id);b.disabled=true;if(t)await borrarTandas(t,b.dataset.v==='todas');render();break}
+    case'siBorrarTanda':{const t=S.tandas.find(x=>x.id===id),q=!!(document.getElementById('del-props')||{}).checked;b.disabled=true;if(t)await borrarTandas(t,b.dataset.v==='todas',q);render();break}
     case'noConf':S.confirm=null;render();break;
     case'siBorrarDoc':{const did=S.docId,ts=S.tandas.slice();S.confirm=null;try{for(const x of ts)await db.doc(`docs/${did}/tandas/${x.id}`).delete();await db.doc('docs/'+did).delete();abrirDoc(S.docs.find(x=>x.id!==did)?.id||null)}catch(err){flash('doc','No se pudo borrar ('+(err&&err.code||'error')+').')}break}
     case'bajarDoc':if(!pendPreguntar(a,null,'',b))sacarTexto(a,null,'',b);break;
