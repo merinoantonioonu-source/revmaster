@@ -1241,6 +1241,7 @@ function vNuevo(){
   const mod=parseModelo(dr('n-mod')),pen=parsePend(dr('n-pen'));
   return`<h2>Nuevo documento</h2><p class="sub">Pega lo que ya llevas traducido y el resto del original. La app lo divide en tandas y te acompa\u00f1a tanda a tanda.</p>
   ${S.flash.nuevo?`<div class="msg err">${esc(S.flash.nuevo)}</div>`:''}
+  ${S.ajustes.daToken?`<div class="row" style="margin:0 0 8px"><button data-act="daEncargo"${daPuede('encargo')?'':` title="${esc(daPorque('encargo'))}"`}>Traer el encargo de DeepL Assistant</button><span class="note">${S.daCortes&&cortesDA(pen)?esc('Encargo \u00ab'+S.daCortes.name+'\u00bb: '+S.daCortes.cuts.length+(S.daCortes.cuts.length===1?' bloque':' bloques')+', con los mismos cortes que en DeepL Assistant.'):'Trae el nombre, el original y los bloques del encargo abierto en DeepL Assistant.'}</span></div>`:''}
   <label for="n-nom">Nombre del documento</label><input type="text" id="n-nom" data-draft="n-nom" style="width:100%" placeholder="Por ejemplo, signatura y t\u00edtulo del documento">
   <div class="grid2"><div><label for="n-mod">Tu traducci\u00f3n ya hecha (opcional)</label><textarea id="n-mod" rows="9" data-draft="n-mod" placeholder="Bitexto: original TAB traducci\u00f3n, un segmento por l\u00ednea"></textarea><div class="row"><input type="file" accept=".txt,.tsv,text/plain" data-file="n-mod" aria-label="Cargar archivo de tu traducci\u00f3n"></div></div>
   <div><label for="n-pen">Segmentos pendientes del original</label><textarea id="n-pen" rows="9" data-draft="n-pen" placeholder="Un segmento por l\u00ednea"></textarea><div class="row"><input type="file" accept=".txt,.tsv,text/plain" data-file="n-pen" aria-label="Cargar archivo del original"></div></div></div>
@@ -2066,7 +2067,14 @@ function pintarBusqueda(){
 /* ---------- Crear documento ---------- */
 function parseModelo(t){return String(t||'').replace(/\r/g,'').split('\n').filter(l=>l.trim()).map(l=>{const i=l.indexOf('\t');return i<0?null:[l.slice(0,i).trim(),l.slice(i+1).split('\t')[0].trim()]}).filter(x=>x&&x[0])}
 function parsePend(t){return String(t||'').replace(/\r/g,'').split('\n').map(l=>l.split('\t')[0].trim()).filter(Boolean)}
+/* The blocks of the encargo brought from DeepL Assistant (S.daCortes), while the pending segments are still those. -> ch | null */
+function cortesDA(pen){
+  const c=S.daCortes;if(!c||!Array.isArray(c.cuts)||!c.cuts.length)return null;
+  if(c.cuts.reduce((a,n)=>a+n,0)!==pen.length||pen[0]!==c.first||pen[pen.length-1]!==c.last)return null;
+  let i=0;return c.cuts.map(n=>{const x=[i,n];i+=n;return x});
+}
 function plan(pen,raw){
+  const da=cortesDA(pen);if(da)return{tam:Math.max(...da.map(c=>c[1])),forz:false,ch:da,da:true};
   if(raw==='crec'){
     // Tandas crecientes: las dos primeras, de 15 (aprendes pronto de tus revisiones); el resto, de 40 (menos coste fijo por segmento).
     const n=pen.length,ch=[];let i=0;for(let k=0;k<2&&i<n;k++){ch.push([i,Math.min(15,n-i)]);i+=15}
@@ -2090,9 +2098,10 @@ function costeSegmento(p,ch){
 }
 function planTxt(m,p,raw){
   if(!m.length&&!p.length)return'';
-  const{ch,forz}=plan(p,raw);
+  const{ch,forz,da}=plan(p,raw);
   let t=`${fN(m.length)} segmentos tuyos \u00b7 ${fN(p.length)} pendientes`;
-  if(ch.length)t+=ch.length===1?' \u2192 una sola tanda con todos':` \u2192 ${ch.length} tandas de ${[...new Set(ch.map(c=>c[1]))].join(' y ')} segmentos`;
+  if(da)t+=` \u2192 ${ch.length===1?'una tanda':ch.length+' tandas'}: los bloques del encargo de DeepL Assistant`;
+  else if(ch.length)t+=ch.length===1?' \u2192 una sola tanda con todos':` \u2192 ${ch.length} tandas de ${[...new Set(ch.map(c=>c[1]))].join(' y ')} segmentos`;
   const est=costeSegmento(p,ch);if(est)t+='. '+est;
   if(forz)t+=' (el original es demasiado largo para guardarlo en una sola tanda, as\u00ed que se reparte en las m\u00ednimas posibles)';
   else if(ch.length&&Math.max(...ch.map(c=>c[1]))>120)t+='. Con tandas tan largas, la respuesta de la IA puede cortarse: si faltan segmentos, usa \u00abCompletar los que faltan\u00bb';
@@ -2168,7 +2177,7 @@ async function crear(){
     for(let i=0;i<mod.length;i+=120){const p=mod.slice(i,i+120);n++;await db.doc(`docs/${id}/tandas/t${String(n).padStart(3,'0')}`).set({n,ini,modelo:true,etq:0,origen:p.map(x=>x[0]),revisada:p.map(x=>x[1]),estado:'revisada'});ini+=p.length}
     for(const[a,len]of ch){n++;et++;await db.doc(`docs/${id}/tandas/t${String(n).padStart(3,'0')}`).set({n,ini,modelo:false,etq:et,origen:pen.slice(a,a+len),borrador:null,revisada:null,estado:'pendiente',creada:Date.now()});ini+=len}
     for(const k of['n-nom','n-mod','n-pen','n-tam','n-mask','n-crec'])delete S.drafts[k];
-    S.creating=false;abrirDoc(id);
+    S.daCortes=null;S.creating=false;abrirDoc(id);
   }catch(e){flash('nuevo',e&&e.code==='quota_exceeded'?dbErr(e):'No se pudo crear el documento ('+(e&&e.code||'error')+').')}
 }
 
@@ -2951,8 +2960,8 @@ const DA_ERR={timeout:()=>`No encuentro DeepL Assistant en esta p\u00e1gina. Com
   too_many:()=>'DeepL Assistant acepta como mucho 15 nombres por petici\u00f3n cuando investiga.',
   perm:()=>'En DeepL Assistant no est\u00e1 permitida esa funci\u00f3n: m\u00e1rcala en Ajustes \u203a IA \u203a Pretraducciones de Claude.'};
 /* Qu\u00e9 necesita cada funci\u00f3n y por qu\u00e9 est\u00e1 desactivada, para decirlo junto al bot\u00f3n. */
-const DA_FUNC={pull:'Leer mis revisiones',names:'Leer los t\u00e9rminos de mis glosarios',quotes:'Buscar citas en mis bitextos',manual:'Leer mis reglas y giros',glossary_put:'Un glosario propio de la app',tags:'Un glosario propio de la app'};
-const DA_VER={tags:'7.23.0',quotes:'7.28.0',lookup:'7.29.0'},verNum=v=>String(v||'').split('.').map(n=>+n||0).reduce((a,n,i)=>a+n*Math.pow(1000,2-i),0);
+const DA_FUNC={encargo:'Leer el encargo abierto',pull:'Leer mis revisiones',names:'Leer los t\u00e9rminos de mis glosarios',quotes:'Buscar citas en mis bitextos',manual:'Leer mis reglas y giros',glossary_put:'Un glosario propio de la app',tags:'Un glosario propio de la app'};
+const DA_VER={tags:'7.23.0',quotes:'7.28.0',lookup:'7.29.0',encargo:'7.38.0'},verNum=v=>String(v||'').split('.').map(n=>+n||0).reduce((a,n,i)=>a+n*Math.pow(1000,2-i),0);
 const daPuede=f=>!!(S.da&&S.da.estado==='ok'&&(S.da.features||[]).includes(f));
 function daPorque(f){
   const d=S.da;if(!S.ajustes.daToken)return'Falta el c\u00f3digo de enlace de DeepL Assistant (Ajustes de IA \u203a DeepL Assistant).';
@@ -3059,6 +3068,21 @@ async function daGlosario(){
   if(!entries.length){S.flash.datos='Tu glosario de etiquetas est\u00e1 vac\u00edo.';render();return}
   const r=await daPedir({type:'glossary_put',token:tok,entries},8000);
   S.flash.datos=r.ok?`DeepL Assistant: ${r.added} entradas nuevas y ${r.updated} actualizadas en su glosario \u00ab${r.name}\u00bb (lo ves en sus Ajustes \u203a Glosarios).`:(DA_ERR[r.reason]||(()=>'DeepL Assistant no ha podido guardarlas.'))();render();
+}
+/* The encargo open in DeepL Assistant (its window \u00abEncargo\u00bb): its name, the sentences of the original and the blocks it was
+   cut into, for a new document with those same cuts (plan() uses them while the pending segments are still those). */
+async function daEncargo(){
+  const tok=S.ajustes.daToken;if(!tok||!daPuede('encargo'))return flash('nuevo',daPorque('encargo'));
+  const r=await daPedir({type:'encargo',token:tok},8000);
+  if(!r.ok)return flash('nuevo',(DA_ERR[r.reason]||(()=>'DeepL Assistant no ha podido responder ('+(r.reason||'error')+').'))());
+  const e=r.encargo;
+  if(!e||!Array.isArray(e.segments)||!e.segments.length)return flash('nuevo','En DeepL Assistant no hay ning\u00fan encargo abierto con bloques: cr\u00e9alo con el bot\u00f3n \u00abEncargo\u00bb del panel y recorta sus bloques en \u00abPretraducir\u00bb.');
+  const seg=e.segments.map(x=>clean(String(x).replace(/[\t\r\n]+/g,' '))).filter(Boolean);
+  S.drafts['n-nom']=clean(e.name)||S.drafts['n-nom']||'';
+  S.drafts['n-pen']=seg.join('\n');
+  const cuts=(e.cuts||[]).map(n=>+n||0).filter(n=>n>0);
+  S.daCortes=cuts.reduce((a,n)=>a+n,0)===seg.length?{name:clean(e.name),cuts,first:seg[0],last:seg[seg.length-1]}:null;
+  S.flash.nuevo='';render();
 }
 /* El manual de tus reglas y giros, tra\u00eddo de DeepL Assistant: el mismo camino que el archivo (ves el plan y confirmas). */
 async function daManual(){
@@ -3352,6 +3376,7 @@ document.addEventListener('click',async e=>{
     case'nuevo':S.creating=true;render();break;
     case'cancelNuevo':S.creating=false;render();break;
     case'crear':b.disabled=true;await crear();break;
+    case'daEncargo':b.disabled=true;await daEncargo();break;
     case'crearSinMascara':S.confirm='nomask-ok';await crear();break;
     case'borrarDoc':S.confirm='doc';render();break;
     case'borrarTanda':S.confirm='tanda:'+id;render();break;
