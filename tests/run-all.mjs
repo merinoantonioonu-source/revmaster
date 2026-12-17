@@ -29,7 +29,8 @@ const steps = [
   ['Red de seguridad y lo enviado', 'node', [path.join(HERE, 'safety.e2e.mjs')]],
   ['Pretraducir', 'node', [path.join(HERE, 'pretrad.e2e.mjs')]],
   ['Pretraducir: terminos sin traducir', 'node', [path.join(HERE, 'pretrad-pend.e2e.mjs')]],
-  ['Pretraducir: lo que recibe la IA', 'node', [path.join(HERE, 'pretrad-ctx.e2e.mjs')]]
+  ['Pretraducir: lo que recibe la IA', 'node', [path.join(HERE, 'pretrad-ctx.e2e.mjs')]],
+  ['Pretraducir: el encargo de DeepL Assistant', 'node', [path.join(HERE, 'pretrad-encargo.e2e.mjs')]]
 ];
 
 let failed = 0;
